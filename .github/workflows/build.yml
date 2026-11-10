@@ -50,6 +50,9 @@ jobs:
             - name: Build
               run: pnpm build
 
+            - name: Validate dist
+              run: pnpm deploy:validate
+
             - name: Package
               id: package
               shell: bash

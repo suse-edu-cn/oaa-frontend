@@ -50,10 +50,17 @@ export default defineConfig(({ command, mode, isSsrBuild }) => {
                 apply: 'build',
                 writeBundle() {
                     if (isSsrBuild) return
-                    spawnSync('node', ['scripts/prerender.mjs', '--mode', mode], {
+                    const result = spawnSync('node', ['scripts/prerender.mjs', '--mode', mode], {
                         cwd: import.meta.dirname,
                         stdio: 'inherit',
                     })
+                    // 避免预渲染失败时构建仍成功
+                    if (result.error) {
+                        throw new Error('Prerender 执行失败：' + result.error.message)
+                    }
+                    if (result.status !== 0) {
+                        throw new Error('Prerender 执行失败，退出码 ' + result.status)
+                    }
                 },
             },
             VitePWA({
