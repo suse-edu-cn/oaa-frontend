@@ -8,11 +8,13 @@ type FakeCanvas = {
 }
 
 type BlobCall = { type?: string; quality?: number }
+type CropOptions = { width?: number; height?: number }
 
 // jsdom 没有 canvas 实现，直接模拟 cropper 的输出
 const cropperState = vi.hoisted(() => ({
-    instances: [] as { destroyed: boolean; getCroppedCanvas: () => FakeCanvas }[],
+    instances: [] as { destroyed: boolean; getCroppedCanvas: (options: CropOptions) => FakeCanvas }[],
     blobCalls: [] as BlobCall[],
+    cropOptions: [] as CropOptions[],
 }))
 
 vi.mock('cropperjs', () => ({
@@ -27,7 +29,8 @@ vi.mock('cropperjs', () => ({
             this.destroyed = true
         }
 
-        getCroppedCanvas() {
+        getCroppedCanvas(options: CropOptions) {
+            cropperState.cropOptions.push(options)
             return {
                 toBlob(callback: (blob: Blob | null) => void, type?: string, quality?: number) {
                     cropperState.blobCalls.push({ type, quality })
@@ -45,15 +48,18 @@ import { mountWithPrimeVue } from '../helpers/mount'
 import { ButtonStub, DialogStub } from '../helpers/primevueStubs'
 
 const toastMock = vi.mocked(setToast)
+const revokeSpy = vi.fn()
 
 beforeEach(() => {
     toastMock.mockReset()
+    revokeSpy.mockReset()
     cropperState.instances.length = 0
     cropperState.blobCalls.length = 0
+    cropperState.cropOptions.length = 0
 
     // jsdom 未实现 object URL
     Object.defineProperty(URL, 'createObjectURL', { value: () => 'blob:mock', configurable: true, writable: true })
-    Object.defineProperty(URL, 'revokeObjectURL', { value: () => {}, configurable: true, writable: true })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeSpy, configurable: true, writable: true })
 })
 
 type Wrapper = ReturnType<typeof mountWithPrimeVue>
@@ -92,6 +98,8 @@ describe('components/ImageCropper', () => {
 
         // 编码 WebP + 0.9
         expect(cropperState.blobCalls).toEqual([{ type: 'image/webp', quality: 0.9 }])
+        // 默认 1:1，输出 512x512
+        expect(cropperState.cropOptions[0]).toEqual({ width: 512, height: 512 })
 
         const [blob] = wrapper.emitted('cropped')![0] as [Blob]
         expect(blob).toBeInstanceOf(Blob)
@@ -133,7 +141,7 @@ describe('components/ImageCropper', () => {
         expect(wrapper.emitted('cropped')).toBeUndefined()
     })
 
-    it('close() 关闭弹窗并销毁 cropper', async () => {
+    it('close() 关闭弹窗并销毁 cropper，同时释放 objectURL', async () => {
         const wrapper = mountWithPrimeVue(ImageCropper)
 
         await selectFile(wrapper, new File(['raw'], 'avatar.png', { type: 'image/png' }))
@@ -144,5 +152,60 @@ describe('components/ImageCropper', () => {
 
         expect(wrapper.findComponent(DialogStub).props('visible')).toBe(false)
         expect(cropperState.instances[0].destroyed).toBe(true)
+        expect(revokeSpy).toHaveBeenCalledWith('blob:mock')
+    })
+
+    it('弹窗打开时卸载会销毁 cropper 并释放 objectURL', async () => {
+        const wrapper = mountWithPrimeVue(ImageCropper)
+
+        await selectFile(wrapper, new File(['raw'], 'avatar.png', { type: 'image/png' }))
+        await openCrop(wrapper)
+        expect(cropperState.instances).toHaveLength(1)
+
+        wrapper.unmount()
+
+        expect(cropperState.instances[0].destroyed).toBe(true)
+        expect(revokeSpy).toHaveBeenCalledWith('blob:mock')
+    })
+
+    it('再次选图时释放上一张 objectURL', async () => {
+        const wrapper = mountWithPrimeVue(ImageCropper)
+
+        await selectFile(wrapper, new File(['one'], 'one.png', { type: 'image/png' }))
+        expect(revokeSpy).not.toHaveBeenCalled()
+
+        await selectFile(wrapper, new File(['two'], 'two.png', { type: 'image/png' }))
+
+        expect(revokeSpy).toHaveBeenCalledWith('blob:mock')
+    })
+
+    it('按 aspect 计算输出尺寸，outputSize 作为长边', async () => {
+        const wrapper = mountWithPrimeVue(ImageCropper, { props: { aspect: 16 / 9 } })
+
+        await selectFile(wrapper, new File(['raw'], 'avatar.png', { type: 'image/png' }))
+        await openCrop(wrapper)
+        await confirmCrop(wrapper)
+
+        expect(cropperState.cropOptions[0]).toEqual({ width: 512, height: 288 })
+    })
+
+    it('纵向比例时高度为长边', async () => {
+        const wrapper = mountWithPrimeVue(ImageCropper, { props: { aspect: 9 / 16 } })
+
+        await selectFile(wrapper, new File(['raw'], 'avatar.png', { type: 'image/png' }))
+        await openCrop(wrapper)
+        await confirmCrop(wrapper)
+
+        expect(cropperState.cropOptions[0]).toEqual({ width: 288, height: 512 })
+    })
+
+    it('非法 aspect 回落到 1:1', async () => {
+        const wrapper = mountWithPrimeVue(ImageCropper, { props: { aspect: 0 } })
+
+        await selectFile(wrapper, new File(['raw'], 'avatar.png', { type: 'image/png' }))
+        await openCrop(wrapper)
+        await confirmCrop(wrapper)
+
+        expect(cropperState.cropOptions[0]).toEqual({ width: 512, height: 512 })
     })
 })

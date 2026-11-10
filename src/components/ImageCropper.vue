@@ -1,6 +1,6 @@
 <!-- 图片裁剪弹窗 -->
 <script lang="ts" setup>
-import { ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { Button, Dialog } from 'primevue'
 import Cropper from 'cropperjs'
@@ -10,9 +10,9 @@ import setToast from '@/utils/setToast'
 
 const props = withDefaults(
     defineProps<{
-        /** 裁剪框宽高比 */
+        /** 裁剪框宽高比，默认 1:1 */
         aspect?: number
-        /** 输出图片的边长 */
+        /** 输出图片的长边尺寸，另一边按 aspect 计算 */
         outputSize?: number
         /** 调用方正在上传 */
         uploading?: boolean
@@ -25,6 +25,12 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ cropped: [blob: Blob] }>()
+
+// 非法比例 / 尺寸回落到默认值，避免 canvas 尺寸为 0
+const safeAspect = computed(() => (Number.isFinite(props.aspect) && props.aspect > 0 ? props.aspect : 1))
+const safeOutputSize = computed(() =>
+    Number.isFinite(props.outputSize) && props.outputSize > 0 ? Math.round(props.outputSize) : 512
+)
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const cropVisible = ref(false)
@@ -49,6 +55,8 @@ function onFileChange(event: Event) {
     target.value = ''
     if (!file) return
 
+    // 再次选图时先释放上一张临时图片
+    if (cropSrc.value) URL.revokeObjectURL(cropSrc.value)
     cropFile = file
     cropSrc.value = URL.createObjectURL(file)
     cropVisible.value = true
@@ -59,7 +67,7 @@ function initCropper() {
     if (!cropImgEl.value) return
     cropper?.destroy()
     cropper = new Cropper(cropImgEl.value, {
-        aspectRatio: props.aspect,
+        aspectRatio: safeAspect.value,
         viewMode: 1,
         dragMode: 'move',
         autoCropArea: 1,
@@ -70,7 +78,10 @@ function initCropper() {
 async function onCropConfirm() {
     if (!cropper || !cropFile || props.uploading) return
 
-    const canvas = cropper.getCroppedCanvas({ width: props.outputSize, height: props.outputSize })
+    // outputSize 作为长边，另一边按裁剪比例计算，避免非 1:1 时被压扁
+    const width = safeAspect.value >= 1 ? safeOutputSize.value : Math.round(safeOutputSize.value * safeAspect.value)
+    const height = safeAspect.value >= 1 ? Math.round(safeOutputSize.value / safeAspect.value) : safeOutputSize.value
+    const canvas = cropper.getCroppedCanvas({ width, height })
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9))
     if (!blob) {
         setToast('error', '图片上传失败', '裁剪生成图片失败，请重试')
@@ -80,15 +91,22 @@ async function onCropConfirm() {
     emit('cropped', blob)
 }
 
-// 弹窗关闭后，销毁cropper，释放临时图片
-watch(cropVisible, (visible) => {
-    if (visible) return
+// 释放 cropper 与临时图片
+function releaseResources() {
     cropper?.destroy()
     cropper = null
     if (cropSrc.value) URL.revokeObjectURL(cropSrc.value)
     cropSrc.value = ''
     cropFile = null
+}
+
+// 弹窗关闭后，销毁 cropper，释放临时图片
+watch(cropVisible, (visible) => {
+    if (!visible) releaseResources()
 })
+
+// 弹窗打开时直接卸载（路由跳转 / 父组件销毁）也要清理
+onBeforeUnmount(releaseResources)
 </script>
 
 <template>
