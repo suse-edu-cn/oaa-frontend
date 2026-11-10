@@ -112,8 +112,10 @@ async function onLogin() {
         </div>
 
         <div class="input-box">
-            <Checkbox v-model="loginData.isAccepted" input-id="isAccepted" name="isAccepted" binary />
-            <label for="isAccepted">&nbsp;&nbsp;我已阅读并同意<a href="#" target="_blank">《用户协议》</a></label>
+            <Checkbox v-model="loginData.isAccepted" :input-id="fieldId('isAccepted')" name="isAccepted" binary />
+            <label :for="fieldId('isAccepted')"
+                >&nbsp;&nbsp;我已阅读并同意<a href="#" target="_blank">《用户协议》</a></label
+            >
         </div>
 
         <br />

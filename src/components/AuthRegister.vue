@@ -239,8 +239,10 @@ async function onRegister() {
             </Message>
         </div>
         <div class="input-box">
-            <Checkbox v-model="isAccepted" input-id="isAccepted" name="isAccepted" binary />
-            <label for="isAccepted">&nbsp;&nbsp;我已阅读并同意<a href="#" target="_blank">《用户协议》</a></label>
+            <Checkbox v-model="isAccepted" :input-id="fieldId('isAccepted')" name="isAccepted" binary />
+            <label :for="fieldId('isAccepted')"
+                >&nbsp;&nbsp;我已阅读并同意<a href="#" target="_blank">《用户协议》</a></label
+            >
         </div>
         <br />
         <Button type="submit" label="注册" class="input-box" :loading="isSubmitting" />

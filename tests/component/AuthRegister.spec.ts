@@ -37,7 +37,7 @@ async function fillForm(wrapper: ReturnType<typeof mountRegister>, studentId: st
 }
 
 async function submit(wrapper: ReturnType<typeof mountRegister>) {
-    await wrapper.find('#isAccepted').setValue(true)
+    await inputByName(wrapper, 'isAccepted').setValue(true)
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 }
