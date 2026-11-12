@@ -10,7 +10,6 @@ jobs:
     e2e:
         runs-on: ubuntu-latest
         timeout-minutes: 15
-        continue-on-error: true
         steps:
             - name: Checkout
               uses: actions/checkout@v7
