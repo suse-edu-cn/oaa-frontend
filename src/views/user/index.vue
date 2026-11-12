@@ -1,6 +1,6 @@
 <!-- 个人信息页 /user -->
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 
 import { Button, Skeleton } from 'primevue'
@@ -17,6 +17,22 @@ import type { AnnouncementItem } from '@/types'
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+
+// 头像为空或加载失败时 fallback 到青蟹图标
+const defaultAvatar = import.meta.env.BASE_URL + 'oaa.svg'
+const avatarSrc = ref(defaultAvatar)
+
+watch(
+    () => authStore.userInfo?.avatar?.url,
+    (url) => {
+        avatarSrc.value = (url ?? '').trim() || defaultAvatar
+    },
+    { immediate: true }
+)
+
+function onAvatarError() {
+    if (avatarSrc.value !== defaultAvatar) avatarSrc.value = defaultAvatar
+}
 
 const announcements = ref<AnnouncementItem[]>([])
 const visibleAnnouncements = computed(() => announcements.value.slice(0, 10))
@@ -55,7 +71,7 @@ onMounted(async () => {
 <template>
     <!-- 登录状态正常就显示信息 banner -->
     <div class="e-banner" style="background-color: var(--e-accent-soft)" v-if="authStore.userInfo">
-        <img :src="authStore.userInfo.avatar?.url" alt="用户头像" srcset="" />
+        <img :src="avatarSrc" alt="用户头像" @error="onAvatarError" />
         <div class="info">
             <div class="title">{{ authStore.userInfo.username }}</div>
             <div class="subtitle">

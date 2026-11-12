@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Menu, Skeleton } from 'primevue'
 import type { MenuItem } from 'primevue/menuitem'
@@ -27,6 +27,22 @@ const emit = defineEmits<{ toggleDrawer: [] }>()
 const authStore = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+
+// 头像为空或加载失败时 fallback 到青蟹图标
+const defaultAvatar = import.meta.env.BASE_URL + 'oaa.svg'
+const avatarSrc = ref(defaultAvatar)
+
+watch(
+    () => authStore.userInfo?.avatar?.url,
+    (url) => {
+        avatarSrc.value = (url ?? '').trim() || defaultAvatar
+    },
+    { immediate: true }
+)
+
+function onAvatarError() {
+    if (avatarSrc.value !== defaultAvatar) avatarSrc.value = defaultAvatar
+}
 
 // 首页不显示 header 下边框
 const isIndex = computed(() => route.path == '/')
@@ -101,8 +117,7 @@ const userItems: MenuItem[] = [
                     :aria-expanded="menuOpen"
                     @click="userMenu?.toggle($event)"
                 >
-                    <img v-if="authStore.userInfo.avatar?.url" :src="authStore.userInfo.avatar.url" alt="用户头像" />
-                    <i v-else class="pi pi-user avatar-placeholder"></i>
+                    <img :src="avatarSrc" alt="用户头像" @error="onAvatarError" />
                     <span class="username">{{ authStore.userInfo.username }}</span>
                 </button>
                 <RouterLink to="/auth" v-if="!authStore.isAuthed">登录</RouterLink>
@@ -200,18 +215,6 @@ header {
             width: 2.25em;
             height: 2.25em;
             border-radius: 50%;
-        }
-
-        .avatar-placeholder {
-            flex-shrink: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 2.25em;
-            height: 2.25em;
-            border-radius: 50%;
-            background-color: var(--e-surface-subtle);
-            color: var(--p-text-muted-color);
         }
 
         .user {
