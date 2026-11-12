@@ -230,6 +230,9 @@ importers:
       '@playwright/test':
         specifier: 1.64.1
         version: 1.64.1
+      '@suseoaa/infra-sdk':
+        specifier: 0.1.0
+        version: 0.1.0
       '@types/js-cookie':
         specifier: ^3.0.6
         version: 3.0.6
@@ -1787,6 +1790,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@suseoaa/infra-sdk@0.1.0':
+    resolution: {integrity: sha512-pRpjh52aHvze9wsnjWPA5Yka8XZPpHiQ8LJoD8KRHRID5KW9ALstL5aAJcjPuU0vxFK+lol9TZ66QUXRxmFDQA==}
+    engines: {node: '>=24'}
+    hasBin: true
+
   '@trickfilm400/rollup-plugin-off-main-thread@3.0.0-pre1':
     resolution: {integrity: sha512-/67zpWDBLV+oYAEL682s1ktXL0HgqX76f6gaVGkGnVZlBbm1zd0v4Bz8MFF2GGhoX9rvfq3KSQHubFHwa6w6/Q==}
     engines: {node: '>=12'}
@@ -2662,6 +2670,7 @@ packages:
   glob@11.1.0:
     resolution: {integrity: sha512-vuNwKSaKiqm7g0THUBu2x7ckSs3XJLXE+2ssL7/MfTGPLLcrJQ/4Uq1CjPTtO5cCIiRxqvN6Twy1qOwhL0Xjcw==}
     engines: {node: 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
     hasBin: true
 
   glob@13.0.6:
@@ -5734,6 +5743,8 @@ snapshots:
 
   '@rollup/rollup-win32-x64-msvc@4.67.3':
     optional: true
+
+  '@suseoaa/infra-sdk@0.1.0': {}
 
   '@trickfilm400/rollup-plugin-off-main-thread@3.0.0-pre1':
     dependencies:

@@ -1,6 +1,6 @@
 // 部署主脚本
 
-// 顺序：预检 -> 构建 -> 校验产物 -> 上传对象存储 -> 推送 Nginx -> 部署后检查
+// 顺序：预检 -> 构建 -> 校验产物 -> 上传对象存储 -> 上传站点入口 -> 部署后检查
 
 // 使用：
 //   pnpm deploy            构建并部署
@@ -25,8 +25,9 @@ function missingKeys() {
         minioEndpoint: cfg.minioEndpoint,
         minioAccessKey: cfg.minioAccessKey,
         minioSecretKey: cfg.minioSecretKey,
-        sshHost: cfg.sshHost,
-        nginxRoot: cfg.nginxRoot,
+        infraBaseUrl: cfg.infraBaseUrl,
+        infraApiKey: cfg.infraApiKey,
+        infraTarget: cfg.infraTarget,
     }
     return Object.entries(required)
         .filter(([, value]) => !value)
@@ -38,8 +39,8 @@ function preflight() {
     if (missing.length) {
         die('deploy', `配置缺失: ${missing.join(', ')}（请填写 ${resolve(here, 'deploy.local.json')}）`)
     }
-    const missingCommands = ['mc', 'ssh', 'scp'].filter((cmd) => !hasCommand(cmd))
-    if (missingCommands.length) die('deploy', `未找到命令: ${missingCommands.join(', ')}`)
+    // 对象存储仍用 mc；站点入口文件改由 @suseoaa/infra-sdk 上传
+    if (!hasCommand('mc')) die('deploy', '未找到命令: mc')
 }
 
 function runNode(script) {

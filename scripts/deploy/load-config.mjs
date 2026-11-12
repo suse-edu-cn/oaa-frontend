@@ -3,9 +3,11 @@
 // 结构:
 //   {
 //     "object": { "endpoint", "accessKey", "secretKey", "bucket", "alias" },
-//     "nginx": { "host", "root", "backupRoot", "user", "group", "reloadCmd" },
+//     "infra": { "baseUrl", "apiKey", "target" },
 //     "site": "https://suseoaa.com"
 //   }
+//
+// infra.* 也可在 CI 中使用 OAA_BASE_URL / OAA_API_KEY / OAA_TARGET 环境变量覆盖
 
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -33,21 +35,17 @@ function pick(...values) {
 export function loadDeployConfig() {
     const file = readFileConfig()
     const object = file.object ?? {}
-    const nginx = file.nginx ?? {}
+    const infra = file.infra ?? {}
     const site = typeof file.site === 'string' ? file.site : (file.site?.url ?? undefined)
-    const nginxRoot = pick(nginx.root, file.nginxRoot)
     return {
         minioEndpoint: pick(object.endpoint, file.minioEndpoint),
         minioAccessKey: pick(object.accessKey, file.minioAccessKey),
         minioSecretKey: pick(object.secretKey, file.minioSecretKey),
         minioBucket: pick(object.bucket, file.minioBucket, 'oaa-fe'),
         minioAlias: pick(object.alias, file.minioAlias, 'obj-service'),
-        sshHost: pick(nginx.host, file.sshHost),
-        nginxRoot,
-        nginxBackupRoot: pick(nginx.backupRoot, file.nginxBackupRoot) ?? (nginxRoot ? `${nginxRoot}.backup` : undefined),
-        nginxUser: pick(nginx.user, file.nginxUser, 'www'),
-        nginxGroup: pick(nginx.group, file.nginxGroup, 'www'),
-        nginxReloadCmd: pick(nginx.reloadCmd, file.nginxReloadCmd, 'sudo -n nginx -s reload'),
+        infraBaseUrl: pick(process.env.OAA_BASE_URL, infra.baseUrl, file.infraBaseUrl),
+        infraApiKey: pick(process.env.OAA_API_KEY, infra.apiKey, file.infraApiKey),
+        infraTarget: pick(process.env.OAA_TARGET, infra.target, file.infraTarget),
         siteUrl: pick(site, file.siteUrl, 'https://suseoaa.com'),
     }
 }

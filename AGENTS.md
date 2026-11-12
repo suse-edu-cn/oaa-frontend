@@ -31,7 +31,7 @@
 | `pnpm type-check` | `vue-tsc --noEmit`（含测试配置） |
 | `pnpm format` | oxfmt 检查格式（不改文件） |
 | `pnpm format:write` | oxfmt 写入格式修复 |
-| `pnpm deploy` | 构建并发布（对象存储 + Nginx），见 README「部署」 |
+| `pnpm deploy` | 构建并发布（对象存储 + 站点入口），见 README「部署」 |
 | `pnpm deploy:no-build` | 复用现有 dist 重试部署 |
 | `pnpm deploy:validate` | 只校验 dist 产物 |
 | `pnpm deploy:check` | 只检查线上部署结果 |
@@ -164,13 +164,14 @@ E2E 使用 Playwright（只装 Chromium），配置见 `playwright.config.ts`，
 
 ## 构建与部署
 
-- 站点根只放三个固定 URL 文件：`index.html`、`sw.js`、`manifest.webmanifest`；其余静态资源（`_oaa/*`、`oaa.svg`、`apple-touch-icon.png`、`pwa-*.png`）都随 OSS 版本目录 `oaa-fe/v{version}/` 发布。
+- 站点根放 `index.html`、`sw.js`、`manifest.webmanifest`；如果当前构建把 Workbox 运行时外置，`deploy-nginx.mjs` 会把 `sw.js` 引用的 `workbox-*.js` 一并上传，站点根会多一个同名文件。其余静态资源（`_oaa/*`、`oaa.svg`、`apple-touch-icon.png`、`pwa-*.png`）都随 OSS 版本目录 `oaa-fe/v{version}/` 发布。
 - manifest 图标是构建期拼出的 OSS 绝对地址（`vite.config.ts` 的 `pwaIcon()`），Service Worker 只预缓存 `manifest.webmanifest`（`includeManifestIcons: false`）——跨域图标不能进 precache。动 PWA 配置时这两条要一起看，否则会出现「浏览器去站点根找图标」的 404。
 - `index.html` / `sw.js` / `manifest.webmanifest` 必须 `no-cache`，`_oaa/*` 与图标可长缓存；`manifest.webmanifest` 的 `Content-Type` 必须是 `application/manifest+json`，否则 Chrome 不认、PWA 安装失效。
 - 版本号来自 `package.json`，同时决定 OSS 目录、manifest 与设置页展示；发版先改版本号再构建。
 - 部署脚本在 `scripts/deploy/`，配置读 `scripts/deploy/deploy.local.json`（已 gitignore，含密钥）；命令与 Nginx 响应头要求见 `README.md` 的「部署」一节。「设置响应头」仍是人工步骤，`pnpm deploy:check` 只告警不代改。
-- `pnpm deploy` 与 pnpm 内置 `deploy` 命令同名，`--dry-run` 这类 pnpm 参数会被吞掉；部署脚本没有试运行模式，`pnpm deploy --dry-run` 仍会真实部署。
-- `sw.js` 用 `inlineWorkboxRuntime: true` 内联 Workbox 运行时，站点根因此仍只有三个文件；改 PWA 配置时别把 `workbox-*.js` 又外置出去。
+- 站点入口文件通过 `@suseoaa/infra-sdk` 的 `uploadFiles({ target, files, atomic: true })` 上传到面板「上传目标」，不再使用 ssh/scp，也不需要 reload Nginx；对象存储仍用 `mc`。`infra.baseUrl/apiKey/target` 可用 `OAA_BASE_URL` / `OAA_API_KEY` / `OAA_TARGET` 覆盖。
+- `pnpm deploy` 与 pnpm 内置 `deploy` 命令同名，`--dry-run` 这类 pnpm 参数会被吞掉；需要预览上传清单时直接运行 `node scripts/deploy/deploy-nginx.mjs --dry-run`。
+- `deploy-nginx.mjs` 会读取 `sw.js` 里的 `workbox-*` 引用并一起上传；如果以后改成 `inlineWorkboxRuntime: true`，站点根就只剩三个文件，上传逻辑会自动只传三个。
 
 ## 已知行为与取舍
 

@@ -1,6 +1,6 @@
 // 外部命令执行封装
 
-// 注意：Windows 下不要用 shell 执行 ssh / scp / mc
+// 注意：Windows 下不要用 shell 执行 mc 等外部命令
 import { spawnSync } from 'node:child_process'
 
 export function die(tag, message) {
@@ -15,27 +15,7 @@ export function run(tag, cmd, args, { cwd, quiet = false } = {}) {
     if (result.status !== 0) die(tag, `${cmd} 退出码 ${result.status ?? 'null'}`)
 }
 
-// 成功时完全静默
-export function runSilent(tag, cmd, args, { cwd } = {}) {
-    const result = spawnSync(cmd, args, { cwd, encoding: 'utf8' })
-    if (result.error) die(tag, `执行 ${cmd} 失败: ${result.error.message}`)
-    if (result.status !== 0) {
-        const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim()
-        if (output) console.error(output)
-        die(tag, `${cmd} 退出码 ${result.status ?? 'null'}`)
-    }
-    return result.stdout ?? ''
-}
-
-export function runCapture(tag, cmd, args, { cwd } = {}) {
-    const result = spawnSync(cmd, args, { cwd, encoding: 'utf8' })
-    if (result.error) die(tag, `执行 ${cmd} 失败: ${result.error.message}`)
-    if (result.status !== 0) {
-        die(tag, `${cmd} 退出码 ${result.status ?? 'null'}: ${(result.stderr ?? '').trim()}`)
-    }
-    return result.stdout ?? ''
-}
-
+// 检查命令是否存在
 export function hasCommand(cmd) {
     if (process.platform === 'win32') {
         const result = spawnSync('where', [cmd], { stdio: 'ignore' })
