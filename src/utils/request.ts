@@ -15,12 +15,65 @@ interface AuthMeta {
     _retry?: boolean
     _token?: string
     _epoch?: number
+    _refreshFailed?: boolean
 }
 
 type RetryableConfig = InternalAxiosRequestConfig & AuthMeta
 
 /** ok 刷新成功，stale 会话已变，rejected 后端 401 拒绝，failed 暂时由网络或 5xx 失败 */
 type RefreshResult = 'ok' | 'stale' | 'rejected' | 'failed'
+
+// 记录因刷新遇网络或 5xx 而透传的 401
+// 注：供调用方区分永久失效与临时故障
+const transientAuthFailures = new WeakSet<object>()
+
+function markTransientAuthFailure(data: unknown): void {
+    if (typeof data === 'object' && data !== null) {
+        transientAuthFailures.add(data)
+    }
+}
+
+export function isTransientAuthFailure(resp: unknown): boolean {
+    return typeof resp === 'object' && resp !== null && transientAuthFailures.has(resp)
+}
+
+function isBlob(value: unknown): value is Blob {
+    return typeof Blob !== 'undefined' && value instanceof Blob
+}
+
+function isJsonBlob(data: unknown, contentType?: unknown): data is Blob {
+    if (!isBlob(data)) return false
+    const ct = typeof contentType === 'string' ? contentType : ''
+    return data.type.toLowerCase().includes('json') || ct.toLowerCase().includes('json')
+}
+
+function readBlobText(blob: Blob): Promise<string> {
+    if (typeof blob.text === 'function') return blob.text()
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+        reader.onerror = () => reject(reader.error)
+        reader.readAsText(blob)
+    })
+}
+
+async function parseJsonBlob(blob: Blob): Promise<ApiResponse<unknown> | undefined> {
+    try {
+        const parsed: unknown = JSON.parse(await readBlobText(blob))
+        if (parsed && typeof parsed === 'object' && 'code' in parsed) {
+            return parsed as ApiResponse<unknown>
+        }
+        return undefined
+    } catch {
+        return undefined
+    }
+}
+
+/** 跨 epoch 仅允许重放只读请求，避免以新用户身份重放旧用户的写操作 */
+function isSafeToReplayAcrossSession(config: { method?: string }): boolean {
+    const method = (config.method || 'GET').toUpperCase()
+    return method === 'GET' || method === 'HEAD'
+}
 
 export interface RequestAuthConfig {
     /** 当前路由，用于判断是否在公开页 / 登录页 */
@@ -75,12 +128,15 @@ async function doRefresh(epoch: number): Promise<RefreshResult> {
         })
 
         if (authStore.epoch !== epoch) return 'stale'
-        if (resp.data.code == 200) {
-            const { token, refresh_token } = resp.data.data
-            authStore.applyTokens({ token, refreshToken: refresh_token })
-            return 'ok'
+        if (resp.data?.code == 200) {
+            const { token, refresh_token } = resp.data.data ?? {}
+            if (typeof token === 'string' && token && typeof refresh_token === 'string' && refresh_token) {
+                authStore.applyTokens({ token, refreshToken: refresh_token })
+                return 'ok'
+            }
+            return 'failed'
         }
-        return resp.data.code === 401 || resp.data.code === 403 ? 'rejected' : 'failed'
+        return resp.data?.code === 401 || resp.data?.code === 403 ? 'rejected' : 'failed'
     } catch (error) {
         if (authStore.epoch !== epoch) return 'stale'
         const status = axios.isAxiosError(error) ? error.response?.status : undefined
@@ -143,6 +199,7 @@ function shouldRefresh(config?: InternalAxiosRequestConfig): boolean {
 function replayWithCurrentToken(config: RetryableConfig): Promise<AxiosResponse> {
     const authStore = useAuthStore()
     config._retry = true
+    config._refreshFailed = false
     config._token = authStore.token
     config._epoch = authStore.epoch
     config.headers.Authorization = `Bearer ${authStore.token}`
@@ -152,10 +209,13 @@ function replayWithCurrentToken(config: RetryableConfig): Promise<AxiosResponse>
 async function refreshAndRetry(config: RetryableConfig): Promise<AxiosResponse | null> {
     const authStore = useAuthStore()
     const requestToken = config._token ?? ''
+    const sameEpoch = config._epoch === authStore.epoch
 
-    // 如果请求发出后会话已更换
+    // 如果请求发出后 token 已变化
     if (requestToken !== authStore.token) {
-        return authStore.token ? replayWithCurrentToken(config) : null
+        if (!authStore.token) return null
+        if (!sameEpoch && !isSafeToReplayAcrossSession(config)) return null
+        return replayWithCurrentToken(config)
     }
     // 匿名请求的 401 与任何会话无关
     if (!requestToken) return null
@@ -164,13 +224,18 @@ async function refreshAndRetry(config: RetryableConfig): Promise<AxiosResponse |
     const result = await ensureFreshToken(epoch)
 
     if (result === 'stale') {
-        return authStore.token ? replayWithCurrentToken(config) : null
+        if (!authStore.token) return null
+        if (!isSafeToReplayAcrossSession(config)) return null
+        return replayWithCurrentToken(config)
     }
     if (result === 'ok') {
         return replayWithCurrentToken(config)
     }
     if (result === 'rejected') {
         expireSession(epoch)
+    }
+    if (result === 'failed') {
+        config._refreshFailed = true
     }
     // rejected / failed
     return null
@@ -214,6 +279,8 @@ const request = async function <T = any>(config: {
         // 优先使用调用时提供的 token；公开认证接口跳过登录态读取与主动刷新
         let token = config.token || ''
         let epoch = 0
+        let skipRetry = false
+        let refreshFailed = false
         if (!token && !isPublicAuthUrl(config.url)) {
             try {
                 const authStore = useAuthStore()
@@ -227,7 +294,20 @@ const request = async function <T = any>(config: {
                         expireSession(expireEpoch)
                         return undefined
                     }
-                    token = authStore.token || token
+                    if (result === 'stale') {
+                        // 刷新期间已登出，或跨会话切换且为写请求时
+                        if (!authStore.token || !isSafeToReplayAcrossSession(config)) {
+                            return undefined
+                        }
+                        token = authStore.token
+                    } else if (result === 'failed') {
+                        // 临时刷新失败时避免响应拦截器立刻二次刷新
+                        token = authStore.token
+                        skipRetry = true
+                        refreshFailed = true
+                    } else {
+                        token = authStore.token
+                    }
                 }
                 epoch = authStore.epoch
             } catch (e) {
@@ -242,6 +322,8 @@ const request = async function <T = any>(config: {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
             timeout: config.timeout,
             responseType: config.responseType,
+            _retry: skipRetry || undefined,
+            _refreshFailed: refreshFailed || undefined,
             _token: token,
             _epoch: epoch,
         }

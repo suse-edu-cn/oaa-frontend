@@ -14,7 +14,7 @@ const currentRoute = vi.hoisted(() => ({
 vi.mock('@/utils/setToast', () => ({ default: vi.fn() }))
 
 import { useAuthStore } from '@/stores/auth'
-import request, { configureRequestAuth } from '@/utils/request'
+import request, { configureRequestAuth, isTransientAuthFailure } from '@/utils/request'
 import setToast from '@/utils/setToast'
 import type { ApiResponse } from '@/types'
 import { setAuthCookies } from '../helpers/auth'
@@ -586,4 +586,260 @@ describe('utils/request', () => {
             expect(receivedAuth).toBe('Bearer valid-token')
         }
     )
+
+    it('主动刷新期间登出（stale）时中止请求，不携带已登出用户的旧 token', async () => {
+        const expiredToken = makeJwtWithExp(Math.floor(Date.now() / 1000) - 60)
+        const gate = deferred<void>()
+        let refreshCalls = 0
+        let meCalls = 0
+
+        server.use(
+            http.post('*/v2/auth/refresh', async () => {
+                refreshCalls += 1
+                await gate.promise
+                return ok({ token: 'late-token', refresh_token: 'late-refresh' })
+            }),
+            http.get('*/v2/user/me', () => {
+                meCalls += 1
+                return ok({ user_id: 1 })
+            })
+        )
+        const store = authStoreWithToken(expiredToken)
+
+        const pending = request({ url: '/user/me' })
+        await vi.waitFor(() => expect(refreshCalls).toBe(1))
+
+        store.clearSession()
+        gate.resolve(undefined)
+
+        await expect(pending).resolves.toBeUndefined()
+        expect(meCalls).toBe(0)
+        expect(store.token).toBe('')
+    })
+
+    it('主动刷新期间切换账号（stale）时中止写操作 POST，不以新用户身份提交', async () => {
+        const expiredToken = makeJwtWithExp(Math.floor(Date.now() / 1000) - 60)
+        const gate = deferred<void>()
+        let refreshCalls = 0
+        let updateCalls = 0
+
+        server.use(
+            http.post('*/v2/auth/refresh', async () => {
+                refreshCalls += 1
+                await gate.promise
+                return ok({ token: 'late-a-token', refresh_token: 'late-a-refresh' })
+            }),
+            http.post('*/v2/user/me/update', () => {
+                updateCalls += 1
+                return ok(null)
+            })
+        )
+        const store = authStoreWithToken(expiredToken)
+
+        const pending = request({ url: '/user/me/update', method: 'POST', data: { username: 'userA' } })
+        await vi.waitFor(() => expect(refreshCalls).toBe(1))
+
+        store.beginLogin({ token: 'user-b-token', refreshToken: 'user-b-refresh' })
+        gate.resolve(undefined)
+
+        await expect(pending).resolves.toBeUndefined()
+        expect(updateCalls).toBe(0)
+    })
+
+    it('主动刷新遇 5xx 失败时不再于响应拦截器二次刷新，并标记临时鉴权失败', async () => {
+        const expiredToken = makeJwtWithExp(Math.floor(Date.now() / 1000) - 60)
+        let refreshCalls = 0
+        let meCalls = 0
+
+        server.use(
+            http.post('*/v2/auth/refresh', () => {
+                refreshCalls += 1
+                return HttpResponse.json({ code: 500, message: '服务异常', data: null }, { status: 500 })
+            }),
+            http.get('*/v2/user/me', () => {
+                meCalls += 1
+                return HttpResponse.json({ code: 401, message: 'expired', data: null })
+            })
+        )
+        const store = authStoreWithToken(expiredToken)
+
+        const resp = await request<ApiResponse<null>>({ url: '/user/me' })
+
+        expect(resp?.code).toBe(401)
+        expect(isTransientAuthFailure(resp)).toBe(true)
+        expect(refreshCalls).toBe(1)
+        expect(meCalls).toBe(1)
+        expect(store.token).toBe(expiredToken)
+    })
+
+    it('跨会话切换后禁止以新用户身份重放旧用户的写操作 POST（请求在途）', async () => {
+        const gate = deferred<void>()
+        const authorizations: string[] = []
+        server.use(
+            http.post('*/v2/user/me/update', async ({ request: req }) => {
+                authorizations.push(req.headers.get('Authorization') ?? '')
+                await gate.promise
+                return HttpResponse.json({ code: 401, message: 'expired', data: null })
+            })
+        )
+        const store = authStoreWithToken('user-a-token')
+
+        const pending = request<ApiResponse<null>>({
+            url: '/user/me/update',
+            method: 'POST',
+            data: { username: 'userA' },
+        })
+        await vi.waitFor(() => expect(authorizations).toHaveLength(1))
+
+        store.beginLogin({ token: 'user-b-token', refreshToken: 'user-b-refresh' })
+        gate.resolve(undefined)
+
+        const resp = await pending
+        expect(resp?.code).toBe(401)
+        expect(authorizations).toEqual(['Bearer user-a-token'])
+    })
+
+    it('跨会话切换后禁止以新用户身份重放旧用户的写操作 POST（刷新在途）', async () => {
+        const refreshGate = deferred<void>()
+        const authorizations: string[] = []
+        let refreshCalls = 0
+        server.use(
+            http.post('*/v2/user/me/update', ({ request: req }) => {
+                authorizations.push(req.headers.get('Authorization') ?? '')
+                return HttpResponse.json({ code: 401, message: 'expired', data: null })
+            }),
+            http.post('*/v2/auth/refresh', async () => {
+                refreshCalls += 1
+                await refreshGate.promise
+                return ok({ token: 'user-a-rotated', refresh_token: 'user-a-refresh' })
+            })
+        )
+        const store = authStoreWithToken('user-a-token')
+
+        const pending = request<ApiResponse<null>>({
+            url: '/user/me/update',
+            method: 'POST',
+            data: { username: 'userA' },
+        })
+        await vi.waitFor(() => expect(refreshCalls).toBe(1))
+
+        store.beginLogin({ token: 'user-b-token', refreshToken: 'user-b-refresh' })
+        refreshGate.resolve(undefined)
+
+        const resp = await pending
+        expect(resp?.code).toBe(401)
+        expect(authorizations).toEqual(['Bearer user-a-token'])
+    })
+
+    it('同一会话并发刷新后，写操作 POST 仍会使用新 token 重放', async () => {
+        const postGate = deferred<void>()
+        const authorizations: string[] = []
+        server.use(
+            http.post('*/v2/user/me/update', async ({ request: req }) => {
+                authorizations.push(req.headers.get('Authorization') ?? '')
+                if (authorizations.length === 1) {
+                    await postGate.promise
+                    return HttpResponse.json({ code: 401, message: 'expired', data: null })
+                }
+                return ok(null)
+            })
+        )
+        const store = authStoreWithToken('user-a-token-1')
+
+        const pending = request<ApiResponse<null>>({
+            url: '/user/me/update',
+            method: 'POST',
+            data: { username: 'userA' },
+        })
+        await vi.waitFor(() => expect(authorizations).toHaveLength(1))
+
+        // 同一用户并发刷新只更新 token，不递增 epoch
+        store.applyTokens({ token: 'user-a-token-2', refreshToken: 'user-a-refresh-2' })
+        postGate.resolve(undefined)
+
+        const resp = await pending
+        expect(resp?.code).toBe(200)
+        expect(authorizations).toEqual(['Bearer user-a-token-1', 'Bearer user-a-token-2'])
+    })
+
+    it('responseType 为 blob 时，业务 401 会自动刷新并重试返回文件 Blob', async () => {
+        const freshToken = makeJwtWithExp(Math.floor(Date.now() / 1000) + 3600)
+        let exportCalls = 0
+        let refreshCalls = 0
+        server.use(
+            http.get('*/v2/interviewer/result/export', ({ request: req }) => {
+                exportCalls += 1
+                if (exportCalls === 1) {
+                    return HttpResponse.json({ code: 401, message: 'expired', data: null })
+                }
+                expect(req.headers.get('Authorization')).toBe(`Bearer ${freshToken}`)
+                return new HttpResponse(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+                })
+            }),
+            http.post('*/v2/auth/refresh', () => {
+                refreshCalls += 1
+                return ok({ token: freshToken, refresh_token: 'new-refresh' })
+            })
+        )
+        authStoreWithToken()
+
+        const resp = await request<Blob | ApiResponse<unknown>>({
+            url: '/interviewer/result/export',
+            responseType: 'blob',
+        })
+
+        expect(resp).toBeInstanceOf(Blob)
+        expect(exportCalls).toBe(2)
+        expect(refreshCalls).toBe(1)
+    })
+
+    it('responseType 为 blob 时，HTTP 200 与 HTTP 4xx JSON 错误均解包为 ApiResponse', async () => {
+        server.use(
+            http.get('*/v2/interviewer/result/export', ({ request: req }) => {
+                const mode = new URL(req.url).searchParams.get('mode')
+                if (mode === '200') {
+                    return HttpResponse.json({ code: 400, message: '该周期暂无申请', data: null })
+                }
+                return HttpResponse.json({ code: 403, message: '无权导出', data: null }, { status: 403 })
+            })
+        )
+        authStoreWithToken()
+
+        const resp200 = await request<Blob | ApiResponse<unknown>>({
+            url: '/interviewer/result/export',
+            params: { mode: '200' },
+            responseType: 'blob',
+        })
+        const resp403 = await request<Blob | ApiResponse<unknown>>({
+            url: '/interviewer/result/export',
+            params: { mode: '403' },
+            responseType: 'blob',
+        })
+
+        expect(resp200).toEqual({ code: 400, message: '该周期暂无申请', data: null })
+        expect(resp403).toEqual({ code: 403, message: '无权导出', data: null })
+    })
+
+    it('responseType 为 blob 时，网关 502 HTML 错误返回 undefined 而非 Blob', async () => {
+        server.use(
+            http.get(
+                '*/v2/interviewer/result/export',
+                () =>
+                    new HttpResponse('<html><body>502 Bad Gateway</body></html>', {
+                        status: 502,
+                        headers: { 'Content-Type': 'text/html' },
+                    })
+            )
+        )
+        authStoreWithToken()
+
+        const resp = await request<Blob | ApiResponse<unknown>>({
+            url: '/interviewer/result/export',
+            responseType: 'blob',
+        })
+
+        expect(resp).toBeUndefined()
+    })
 })

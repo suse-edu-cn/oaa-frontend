@@ -1,5 +1,6 @@
 import { getCurrentUser } from '@/api/user'
 import { useAuthStore } from '@/stores/auth'
+import { isTransientAuthFailure } from '@/utils/request'
 import type { UserInfo } from '@/types'
 
 // 按会话代际区分并共享初始化
@@ -35,8 +36,8 @@ async function doInitAuthStore(epochAtStart: number): Promise<void> {
                 info.department = stateResp.data.department || '未设置职位'
 
                 authStore.setUserInfo(info)
-            } else if (stateResp?.code === 401) {
-                // 仅后端 401 拒绝再清空登录态
+            } else if (stateResp?.code === 401 && !isTransientAuthFailure(stateResp)) {
+                // 仅后端确认拒绝（而非刷新遇网络 / 5xx 临时故障）时清空登录态
                 authStore.clearSession()
                 return
             }
