@@ -1,6 +1,6 @@
 <!-- 第三方应用授权页 /user/oauth -->
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Message, Skeleton } from 'primevue'
 
@@ -33,20 +33,22 @@ function readFirstQueryString(value: unknown): string {
     return typeof value === 'string' ? value : ''
 }
 
-const clientId = computed(() => readQueryString(route.query.client_id).trim())
+const clientId = computed(() => readFirstQueryString(route.query.client_id).trim())
 const redirectUri = computed(() => readFirstQueryString(route.query.redirect_uri))
 const scope = computed(() => readQueryString(route.query.scope).trim())
 const state = computed(() => readFirstQueryString(route.query.state))
-const hasScopeParam = computed(() => route.query.scope !== undefined && route.query.scope !== null)
 const requestedScopeKeys = computed(() => scope.value.split(/\s+/).filter(Boolean))
 
 const client = ref<OAuthClientPublic | null>(null)
 const loading = ref(true)
 const errorMessage = ref('')
+const approving = ref(false)
+const authVerified = ref(false)
 // 如果请求失败回到上一页
 const goBack = () => window.history.go(-1)
-// 请求序号，避免重试的旧响应覆盖新结果
+// 请求序号，避免重试或切换参数时的旧响应覆盖新结果
 let loadRequests = 0
+let unmounted = false
 
 const clientName = computed(() => client.value?.client_name || clientId.value)
 
@@ -55,24 +57,25 @@ const declaredScopes = computed<OAuthClientScope[]>(() => {
     return Array.isArray(value) ? value : []
 })
 
-// scope 缺省时展示应用声明的全部权限
+// 后端 /oauth/authorize 对默认与空白 scope 均回退为应用声明的全部权限，展示与实际授权保持一致
 const scopes = computed<OAuthClientScope[]>(() => {
-    if (!hasScopeParam.value) return declaredScopes.value
+    if (!requestedScopeKeys.value.length) return declaredScopes.value
     const requested = new Set(requestedScopeKeys.value)
-    return declaredScopes.value.filter((scope) => requested.has(scope.key))
+    return declaredScopes.value.filter((item) => requested.has(item.key))
 })
 // 请求了但应用资料里没声明的权限单独提示
 const unknownScopeKeys = computed(() => {
     if (!client.value) return []
-    const declared = new Set(declaredScopes.value.map((scope) => scope.key))
+    const declared = new Set(declaredScopes.value.map((item) => item.key))
     return [...new Set(requestedScopeKeys.value.filter((key) => !declared.has(key)))]
 })
 
 // 授权确认 / 拒绝
-const canRespond = computed(() => !loading.value && !errorMessage.value)
+const canRespond = computed(() => !loading.value && !errorMessage.value && Boolean(client.value) && !approving.value)
 // 同意授权
 function approve() {
     if (!canRespond.value) return
+    approving.value = true
     const query = new URLSearchParams()
     query.set('client_id', clientId.value)
     if (redirectUri.value) query.set('redirect_uri', redirectUri.value)
@@ -84,17 +87,18 @@ function approve() {
 }
 
 async function loadClient() {
+    const seq = ++loadRequests
+    approving.value = false
+    errorMessage.value = ''
+    client.value = null
+
     if (!clientId.value) {
         loading.value = false
         errorMessage.value = '授权请求缺少应用 id，无法识别第三方应用'
         return
     }
 
-    const seq = ++loadRequests
     loading.value = true
-    errorMessage.value = ''
-    client.value = null
-
     try {
         const resp = await getOAuthClientPublic(clientId.value)
         if (seq !== loadRequests) return
@@ -108,16 +112,29 @@ async function loadClient() {
     }
 }
 
+// 页内切换 client_id 时重新拉取应用资料，防止展示与应用授权目标错位
+watch(clientId, () => {
+    if (!authVerified.value) return
+    void loadClient()
+})
+
 onMounted(async () => {
     if (!authStore.isReady) {
         await initAuthStore()
     }
+    if (unmounted) return
     if (!authStore.isAuthed) {
         setToast('error', '未登录', '请先登录后再授权第三方应用')
         router.push({ path: '/auth', query: { redirect: route.fullPath } })
         return
     }
+    authVerified.value = true
     await loadClient()
+})
+
+onBeforeUnmount(() => {
+    unmounted = true
+    loadRequests++
 })
 </script>
 
@@ -214,7 +231,7 @@ onMounted(async () => {
 
         <div v-if="!errorMessage" class="actions">
             <Button label="拒绝" severity="secondary" :disabled="!canRespond" @click="goBack" />
-            <Button label="同意并授权" :disabled="!canRespond" @click="approve" />
+            <Button label="同意并授权" :disabled="!canRespond" :loading="approving" @click="approve" />
         </div>
     </main>
 </template>

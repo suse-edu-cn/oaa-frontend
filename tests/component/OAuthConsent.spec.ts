@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -36,7 +36,7 @@ function fail(code: number, message: string) {
     return { code, message, data: null as never }
 }
 
-async function mountView(query: string) {
+async function mountViewWithRouter(query: string) {
     const pinia = createPinia()
     setActivePinia(pinia)
     // 预置登录态与用户信息，避免依赖真实的 /user/me
@@ -57,6 +57,11 @@ async function mountView(query: string) {
         global: { plugins: [pinia, router], stubs: primevueStubs },
     })
     await flushPromises()
+    return { wrapper, router }
+}
+
+async function mountView(query: string) {
+    const { wrapper } = await mountViewWithRouter(query)
     return wrapper
 }
 
@@ -67,6 +72,10 @@ function buttonByText(wrapper: Awaited<ReturnType<typeof mountView>>, label: str
 describe('views/user/oauth 授权确认页', () => {
     beforeEach(() => {
         oauthMock.mockReset()
+    })
+
+    afterEach(() => {
+        vi.unstubAllGlobals()
     })
 
     it('展示应用名称、当前账号与本次 scope 内的权限', async () => {
@@ -127,13 +136,84 @@ describe('views/user/oauth 授权确认页', () => {
         expect(wrapper.text()).toContain('未在应用资料中声明的权限：phone')
     })
 
-    it('显式传入空 scope 时不展示应用声明的全部权限', async () => {
-        oauthMock.mockResolvedValue(ok(client))
+    it.each(['?client_id=hydro_oj&scope=', '?client_id=hydro_oj&scope=%20'])(
+        '传入空或空白 scope（%s）时展示应用声明的全部权限，与后端默认授权行为一致',
+        async (query) => {
+            const assign = vi.fn()
+            vi.stubGlobal('location', { ...window.location, assign })
+            oauthMock.mockResolvedValue(ok(client))
 
-        const wrapper = await mountView('?client_id=hydro_oj&scope=')
+            const wrapper = await mountView(query)
+
+            expect(wrapper.text()).toContain('该应用申请获得以下 3 项权限')
+            expect(wrapper.text()).toContain('基础身份标识')
+            expect(wrapper.text()).toContain('个人公开档案')
+            expect(wrapper.text()).toContain('电子邮箱地址')
+
+            await buttonByText(wrapper, '同意并授权')!.trigger('click')
+            expect(assign).toHaveBeenCalledTimes(1)
+            expect(assign).toHaveBeenCalledWith('/v2/oauth/authorize?client_id=hydro_oj&response_type=code')
+        }
+    )
+
+    it('应用本身未声明任何权限时显示“该应用未申请任何权限”', async () => {
+        oauthMock.mockResolvedValue(ok({ ...client, scopes: [] }))
+
+        const wrapper = await mountView('?client_id=hydro_oj')
 
         expect(wrapper.text()).toContain('该应用未申请任何权限')
-        expect(wrapper.text()).not.toContain('基础身份标识')
+    })
+
+    it('页内切换 client_id 时重新拉取应用资料并同步授权目标', async () => {
+        const assign = vi.fn()
+        vi.stubGlobal('location', { ...window.location, assign })
+        const secondClient: OAuthClientPublic = {
+            client_id: 'wiki_app',
+            client_name: '协会文档',
+            scopes: [scopes[0]],
+        }
+        oauthMock.mockResolvedValueOnce(ok(client)).mockResolvedValueOnce(ok(secondClient))
+
+        const { wrapper, router } = await mountViewWithRouter('?client_id=hydro_oj&scope=openid')
+        expect(wrapper.text()).toContain('OJ 平台')
+
+        await router.push('/user/oauth?client_id=wiki_app&scope=openid')
+        await flushPromises()
+
+        expect(oauthMock).toHaveBeenNthCalledWith(2, 'wiki_app')
+        expect(wrapper.text()).toContain('协会文档')
+        expect(wrapper.text()).not.toContain('OJ 平台')
+
+        await buttonByText(wrapper, '同意并授权')!.trigger('click')
+        expect(assign).toHaveBeenCalledWith('/v2/oauth/authorize?client_id=wiki_app&response_type=code&scope=openid')
+    })
+
+    it('client_id 含重复参数或 + 号时取首值且不替换 +', async () => {
+        oauthMock.mockResolvedValue(ok({ ...client, client_id: 'app+1' }))
+
+        await mountView('?client_id=app%2B1&client_id=other')
+
+        expect(oauthMock).toHaveBeenCalledWith('app+1')
+    })
+
+    it('点击同意并授权后跳转授权地址并阻止重复点击', async () => {
+        const assign = vi.fn()
+        vi.stubGlobal('location', { ...window.location, assign })
+        oauthMock.mockResolvedValue(ok(client))
+
+        const wrapper = await mountView(
+            `?client_id=hydro_oj&scope=${encodeURIComponent('openid email')}` +
+                '&redirect_uri=https%3A%2F%2Foj.suseoaa.com%2Fcallback&state=xyz123'
+        )
+
+        const approveBtn = buttonByText(wrapper, '同意并授权')!
+        await approveBtn.trigger('click')
+        await approveBtn.trigger('click')
+
+        expect(assign).toHaveBeenCalledTimes(1)
+        expect(assign).toHaveBeenCalledWith(
+            '/v2/oauth/authorize?client_id=hydro_oj&redirect_uri=https%3A%2F%2Foj.suseoaa.com%2Fcallback&response_type=code&scope=openid%20email&state=xyz123'
+        )
     })
 
     it('缺少 client_id 时直接给出错误且不请求接口', async () => {
