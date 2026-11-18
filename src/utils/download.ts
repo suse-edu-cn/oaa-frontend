@@ -20,3 +20,19 @@ export function saveBlob(blob: Blob, filename: string): void {
 export function sanitizeFilename(name: string): string {
     return name.replace(/[\\/:*?"<>|]/g, '_').trim()
 }
+
+const EXCEL_MIME_TYPES = new Set([
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-excel',
+    'application/octet-stream',
+])
+
+/**
+ * 校验下载响应 Blob 是否为预期的 Excel 文件流
+ * 拦截网关 / 代理误返回的 200 HTML、纯文本、JSON 或空流，避免误保存为损坏的 .xlsx
+ */
+export function isExcelBlob(blob: Blob): boolean {
+    if (blob.size === 0) return false
+    const mime = blob.type.split(';')[0].trim().toLowerCase()
+    return EXCEL_MIME_TYPES.has(mime)
+}

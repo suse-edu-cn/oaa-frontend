@@ -242,21 +242,41 @@ async function refreshAndRetry(config: RetryableConfig): Promise<AxiosResponse |
 }
 
 instance.interceptors.response.use(
-    // 检测 401
+    // 检测 401 与下载类请求的 JSON 业务错误
     async (response) => {
-        if (response.data?.code === 401 && shouldRefresh(response.config)) {
-            return (await refreshAndRetry(response.config as RetryableConfig)) ?? response
+        if (isJsonBlob(response.data, response.headers?.['content-type'])) {
+            response.data = await parseJsonBlob(response.data)
+        }
+        if (response.data?.code === 401) {
+            const config = response.config as RetryableConfig
+            if (shouldRefresh(config)) {
+                const replayed = await refreshAndRetry(config)
+                if (replayed) return replayed
+            }
+            if (config._refreshFailed) {
+                markTransientAuthFailure(response.data)
+            }
         }
         return response
     },
     async (error) => {
         const { config, response } = error
+        if (response && isJsonBlob(response.data, response.headers?.['content-type'])) {
+            response.data = await parseJsonBlob(response.data)
+        }
         const expired = response?.status === 401 || response?.data?.code === 401
-        if (!expired || !shouldRefresh(config)) {
+        if (!expired) {
             return Promise.reject(error)
         }
-
-        return (await refreshAndRetry(config as RetryableConfig)) ?? Promise.reject(error)
+        const retryConfig = config as RetryableConfig | undefined
+        if (retryConfig && shouldRefresh(retryConfig)) {
+            const replayed = await refreshAndRetry(retryConfig)
+            if (replayed) return replayed
+        }
+        if (retryConfig?._refreshFailed) {
+            markTransientAuthFailure(response?.data)
+        }
+        return Promise.reject(error)
     }
 )
 
@@ -330,8 +350,12 @@ const request = async function <T = any>(config: {
         const response = await instance.request<T>(axiosConfig)
         return response.data
     } catch (error: unknown) {
+        if (!axios.isAxiosError(error)) return undefined
+        const data = error.response?.data
+        // 非 JSON 的 HTTP 错误时不返回 Blob，避免调用方误作文件保存
+        if (isBlob(data)) return undefined
         // HTTP 错误仍把后端响应体交给调用方
-        return axios.isAxiosError(error) ? (error.response?.data as T | undefined) : undefined
+        return data as T | undefined
     }
 }
 

@@ -30,7 +30,7 @@ import Lightbox from '@/components/ImageLightbox.vue'
 import { useOrgStore } from '@/stores/org'
 import { useTermStore } from '@/stores/term'
 import { toastApiError } from '@/utils/apiError'
-import { saveBlob, sanitizeFilename } from '@/utils/download'
+import { isExcelBlob, saveBlob, sanitizeFilename } from '@/utils/download'
 import setToast from '@/utils/setToast'
 
 import type {
@@ -300,14 +300,6 @@ const exportCanSubmit = computed(
         exportChecked.value.some(Boolean)
 )
 
-async function readBlobError(blob: Blob): Promise<ApiResult<unknown>> {
-    try {
-        return JSON.parse(await blob.text()) as ApiResult<unknown>
-    } catch {
-        return undefined
-    }
-}
-
 async function onExport() {
     if (!exportTermId.value || exportSaving.value) return
 
@@ -320,18 +312,13 @@ async function onExport() {
             ...(exportDeptId.value ? { department_id: exportDeptId.value } : {}),
             ...(exportStatus.value === 'all' ? {} : { has_result: exportStatus.value === 'reviewed' }),
         })
-        if (resp instanceof Blob) {
-            // responseType 为 blob 时，业务失败返回的 JSON 也会包成 Blob
-            if (resp.type.includes('json')) {
-                toastApiError('导出申请表失败', await readBlobError(resp))
-                return
-            }
+        if (resp instanceof Blob && isExcelBlob(resp)) {
             saveBlob(resp, `${sanitizeFilename(term?.title || '面试结果')}_面试结果.xlsx`)
             exportVisible.value = false
             setToast('success', '导出成功', '文件已开始下载')
             return
         }
-        toastApiError('导出申请表失败', resp)
+        toastApiError('导出申请表失败', resp instanceof Blob ? undefined : resp)
     } finally {
         exportSaving.value = false
     }
