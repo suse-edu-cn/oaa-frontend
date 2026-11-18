@@ -1,6 +1,6 @@
 <!-- 公告详情 /announcement/:id -->
 <script lang="ts" setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { Skeleton, Tag } from 'primevue'
@@ -19,12 +19,18 @@ const announcement = ref<AnnouncementItem | null>(null)
 const loading = ref(true)
 const loadFailed = ref(false)
 
-async function loadAnnouncement() {
+// 请求序号，切换公告或卸载组件时丢弃过期响应
+let loadRequests = 0
+
+async function loadAnnouncement(id: string) {
+    const seq = ++loadRequests
     loading.value = true
     loadFailed.value = false
+    announcement.value = null
 
     try {
-        const resp = await getAnnouncement(String(route.params.id))
+        const resp = await getAnnouncement(id)
+        if (seq !== loadRequests) return
         if (resp?.code == 200) {
             announcement.value = resp.data ?? null
             const title = announcement.value?.title?.trim()
@@ -36,12 +42,14 @@ async function loadAnnouncement() {
             toastApiError('获取公告详情失败', resp)
         }
     } finally {
-        loading.value = false
+        if (seq === loadRequests) loading.value = false
     }
 }
 
-onMounted(() => {
-    loadAnnouncement()
+watch(() => String(route.params.id ?? ''), loadAnnouncement, { immediate: true })
+
+onBeforeUnmount(() => {
+    loadRequests++
 })
 </script>
 

@@ -1,6 +1,6 @@
 <!-- 编辑申请页 /apply/edit/:id -->
 <script lang="ts" setup>
-import { onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { Button, Skeleton } from 'primevue'
@@ -17,7 +17,7 @@ const route = useRoute()
 const router = useRouter()
 
 // 待编辑申请的 id
-const routeId = Number(route.params.id)
+const routeId = computed(() => Number(route.params.id))
 const submitting = ref(false)
 
 // ================= 加载 =================
@@ -25,47 +25,61 @@ const loading = ref(true)
 const notFound = ref(false)
 // 预填数据，载入成功后传给表单组件
 const prefill = ref<ApplicationFormPrefill>({})
+let loadRequests = 0
 
 // 查找 id 对应的申请并预填表单
-async function loadApplication() {
-    loading.value = true
+async function loadApplication(id: number) {
+    const seq = ++loadRequests
     notFound.value = false
+    prefill.value = {}
+    deleteVisible.value = false
 
-    const resp = await getMyApplications()
-    loading.value = false
-
-    if (resp?.code != 200) {
-        toastApiError('获取申请信息失败', resp)
+    if (!Number.isInteger(id) || id <= 0) {
+        loading.value = false
         notFound.value = true
         return
     }
 
-    const item = (resp.data ?? []).find((a) => a.id === routeId)
-    if (!item) {
-        notFound.value = true
-        return
-    }
+    loading.value = true
+    try {
+        const resp = await getMyApplications()
+        if (seq !== loadRequests) return
 
-    prefill.value = {
-        name: item.name,
-        student_id: item.student_id,
-        termId: item.term_id,
-        college: item.college,
-        major_class: item.major_class,
-        gender: item.gender,
-        phone: item.phone,
-        qq: item.qq,
-        political_status: item.political_status,
-        birth_date: item.birth_date,
-        avatar: item.avatar?.uri || '',
-        avatar_url: item.avatar?.url || '',
-        firstDept: item.first_choice?.department_id ?? null,
-        firstRole: item.first_choice?.role_id ?? null,
-        secondDept: item.second_choice?.department_id ?? null,
-        secondRole: item.second_choice?.role_id ?? null,
-        allow_adjust: item.allow_adjust,
-        resume: item.resume,
-        reason: item.reason,
+        if (resp?.code != 200) {
+            toastApiError('获取申请信息失败', resp)
+            notFound.value = true
+            return
+        }
+
+        const item = (resp.data ?? []).find((a) => a.id === id)
+        if (!item) {
+            notFound.value = true
+            return
+        }
+
+        prefill.value = {
+            name: item.name,
+            student_id: item.student_id,
+            termId: item.term_id,
+            college: item.college,
+            major_class: item.major_class,
+            gender: item.gender,
+            phone: item.phone,
+            qq: item.qq,
+            political_status: item.political_status,
+            birth_date: item.birth_date,
+            avatar: item.avatar?.uri || '',
+            avatar_url: item.avatar?.url || '',
+            firstDept: item.first_choice?.department_id ?? null,
+            firstRole: item.first_choice?.role_id ?? null,
+            secondDept: item.second_choice?.department_id ?? null,
+            secondRole: item.second_choice?.role_id ?? null,
+            allow_adjust: item.allow_adjust,
+            resume: item.resume,
+            reason: item.reason,
+        }
+    } finally {
+        if (seq === loadRequests) loading.value = false
     }
 }
 
@@ -73,14 +87,16 @@ async function loadApplication() {
 async function onSave(data: ApplicationFormData) {
     // 周期仅展示不可编辑，data 中不含周期
     submitting.value = true
-    const resp = await updateApplication({ ...data, application_id: routeId })
-    submitting.value = false
-
-    if (resp?.code == 200) {
-        setToast('success', '申请更新成功')
-        router.push('/apply')
-    } else {
-        toastApiError('申请更新失败', resp)
+    try {
+        const resp = await updateApplication({ ...data, application_id: routeId.value })
+        if (resp?.code == 200) {
+            setToast('success', '申请更新成功')
+            router.push('/apply')
+        } else {
+            toastApiError('申请更新失败', resp)
+        }
+    } finally {
+        submitting.value = false
     }
 }
 
@@ -89,19 +105,24 @@ const deleteVisible = ref(false)
 const deleting = ref(false)
 async function onDelete() {
     deleting.value = true
-    const resp = await deleteApplication(routeId)
-    deleting.value = false
-
-    if (resp?.code == 200) {
-        setToast('success', '申请删除成功')
-        router.push('/apply')
-    } else {
-        toastApiError('申请删除失败', resp)
+    try {
+        const resp = await deleteApplication(routeId.value)
+        if (resp?.code == 200) {
+            deleteVisible.value = false
+            setToast('success', '申请删除成功')
+            router.push('/apply')
+        } else {
+            toastApiError('申请删除失败', resp)
+        }
+    } finally {
+        deleting.value = false
     }
 }
 
-onMounted(() => {
-    loadApplication()
+watch(routeId, loadApplication, { immediate: true })
+
+onBeforeUnmount(() => {
+    loadRequests++
 })
 </script>
 
@@ -126,6 +147,7 @@ onMounted(() => {
 
         <ApplicationForm
             v-else
+            :key="routeId"
             :initial="prefill"
             term-disabled
             submit-label="保存修改"
