@@ -502,4 +502,88 @@ describe('utils/request', () => {
         expect(resp?.code).toBe(401)
         expect(refreshCalls).toBe(0)
     })
+
+    it.each(['/auth/login', '/auth/register', '/auth/send', '/auth/password/reset'])(
+        '持有过期 token 且刷新失效时，公开认证接口 %s 不触发主动刷新且正常发出',
+        async (url) => {
+            const expiredToken = makeJwtWithExp(Math.floor(Date.now() / 1000) - 60)
+            let refreshCalls = 0
+            let authCalls = 0
+            let receivedAuth = 'unexpected'
+
+            setAuthCookies({ token: expiredToken, refreshToken: 'revoked-refresh' })
+            server.use(
+                http.post('*/v2/auth/refresh', () => {
+                    refreshCalls += 1
+                    return HttpResponse.json({ code: 401, message: 'refresh expired', data: null }, { status: 401 })
+                }),
+                http.post(`*/v2${url}`, ({ request: req }) => {
+                    authCalls += 1
+                    receivedAuth = req.headers.get('Authorization') ?? ''
+                    return ok({ ok: true })
+                })
+            )
+
+            const resp = await request<ApiResponse<{ ok: boolean }>>({
+                url,
+                method: 'POST',
+                data: { account: 'tester' },
+            })
+
+            expect(resp).toEqual({ code: 200, message: 'ok', data: { ok: true } })
+            expect(authCalls).toBe(1)
+            expect(refreshCalls).toBe(0)
+            expect(receivedAuth).toBe('')
+            expect(routerPush).not.toHaveBeenCalled()
+            expect(toastMock).not.toHaveBeenCalled()
+        }
+    )
+
+    it('持有过期 token 且 refresh_token 有效时，/auth/login 不预先刷新旧会话', async () => {
+        const expiredToken = makeJwtWithExp(Math.floor(Date.now() / 1000) - 60)
+        const freshToken = makeJwtWithExp(Math.floor(Date.now() / 1000) + 3600)
+        let refreshCalls = 0
+        let receivedAuth = 'unexpected'
+
+        authStoreWithToken(expiredToken)
+        server.use(
+            http.post('*/v2/auth/refresh', () => {
+                refreshCalls += 1
+                return ok({ token: freshToken, refresh_token: 'new-refresh' })
+            }),
+            http.post('*/v2/auth/login', ({ request: req }) => {
+                receivedAuth = req.headers.get('Authorization') ?? ''
+                return ok({ token: 'login-token', refresh_token: 'login-refresh' })
+            })
+        )
+
+        const resp = await request<ApiResponse<{ token: string }>>({
+            url: '/auth/login',
+            method: 'POST',
+            data: { account: 'tester', password: 'secret' },
+        })
+
+        expect(resp?.code).toBe(200)
+        expect(refreshCalls).toBe(0)
+        expect(receivedAuth).toBe('')
+    })
+
+    it.each(['/auth/logout', '/auth/password/update'])(
+        '需登录的认证接口 %s 仍附带 Authorization 请求头',
+        async (url) => {
+            let receivedAuth = ''
+            authStoreWithToken('valid-token')
+            server.use(
+                http.post(`*/v2${url}`, ({ request: req }) => {
+                    receivedAuth = req.headers.get('Authorization') ?? ''
+                    return ok(null)
+                })
+            )
+
+            const resp = await request<ApiResponse<null>>({ url, method: 'POST', data: {} })
+
+            expect(resp?.code).toBe(200)
+            expect(receivedAuth).toBe('Bearer valid-token')
+        }
+    )
 })

@@ -117,6 +117,21 @@ function expireSession(epoch: number): void {
     handleAuthExpired()
 }
 
+// 无需登录态的公开认证接口
+const PUBLIC_AUTH_PATHS = new Set([
+    '/auth/login',
+    '/auth/register',
+    '/auth/send',
+    '/auth/password/reset',
+    '/auth/refresh',
+])
+
+function isPublicAuthUrl(url?: string): boolean {
+    if (!url) return false
+    const path = url.split('?')[0]
+    return PUBLIC_AUTH_PATHS.has(path)
+}
+
 // /auth/* 以及已经重试过的请求不再触发刷新
 function shouldRefresh(config?: InternalAxiosRequestConfig): boolean {
     if (!config) return false
@@ -196,10 +211,10 @@ const request = async function <T = any>(config: {
     responseType?: 'json' | 'blob'
 }): Promise<T | undefined> {
     try {
-        // 优先使用调用时提供的 token
+        // 优先使用调用时提供的 token；公开认证接口跳过登录态读取与主动刷新
         let token = config.token || ''
         let epoch = 0
-        if (!token) {
+        if (!token && !isPublicAuthUrl(config.url)) {
             try {
                 const authStore = useAuthStore()
                 if (!authStore.token) authStore.hydrate()
