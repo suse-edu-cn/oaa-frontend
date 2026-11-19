@@ -2,7 +2,7 @@
 import { ref, useId } from 'vue'
 import { z } from 'zod'
 
-import { Button, Checkbox, FloatLabel, IconField, InputIcon, InputText, Message } from 'primevue'
+import { Button, Checkbox, Dialog, FloatLabel, IconField, InputIcon, InputText, Message } from 'primevue'
 import { Form } from '@primevue/forms'
 import { zodResolver } from '@primevue/forms/resolvers/zod'
 
@@ -77,18 +77,10 @@ function fillGradeByStudentId() {
 }
 
 const isSubmitting = ref(false)
+const agreementDialogVisible = ref(false)
 
-async function onRegister() {
+async function submitRegister() {
     if (isSubmitting.value) return
-    if (!isAccepted.value) {
-        setToast('warn', '无法注册', '请先阅读并同意《用户协议》')
-        return
-    }
-
-    if (!registerSchema.safeParse(registerData.value).success) {
-        return
-    }
-
     isSubmitting.value = true
     try {
         const resp = await register({ ...registerData.value, grade: Number(registerData.value.grade) })
@@ -102,6 +94,25 @@ async function onRegister() {
     } finally {
         isSubmitting.value = false
     }
+}
+
+async function onRegister() {
+    if (isSubmitting.value) return
+    if (!registerSchema.safeParse(registerData.value).success) {
+        return
+    }
+    if (!isAccepted.value) {
+        agreementDialogVisible.value = true
+        return
+    }
+
+    await submitRegister()
+}
+
+function onAgreeAndRegister() {
+    isAccepted.value = true
+    agreementDialogVisible.value = false
+    void submitRegister()
 }
 </script>
 
@@ -241,12 +252,20 @@ async function onRegister() {
         <div class="input-box">
             <Checkbox v-model="isAccepted" :input-id="fieldId('isAccepted')" name="isAccepted" binary />
             <label :for="fieldId('isAccepted')"
-                >&nbsp;&nbsp;我已阅读并同意<a href="#" target="_blank">《用户协议》</a></label
+                >&nbsp;&nbsp;我已阅读并同意<a href="#" target="_blank" rel="noopener noreferrer">《用户协议》</a></label
             >
         </div>
         <br />
-        <Button type="submit" label="注册" class="input-box" :loading="isSubmitting" />
+        <Button type="submit" label="LINK START !" class="input-box" :loading="isSubmitting" />
     </Form>
+
+    <Dialog v-model:visible="agreementDialogVisible" header="注册青蟹通行证" modal :style="{ width: '24rem' }">
+        <p>是否已阅读并同意<a href="#" target="_blank" rel="noopener noreferrer">《用户协议》</a>？</p>
+        <template #footer>
+            <Button label="不同意" severity="secondary" text @click="agreementDialogVisible = false" />
+            <Button label="同意" @click="onAgreeAndRegister" />
+        </template>
+    </Dialog>
 </template>
 
 <style lang="less" scoped>

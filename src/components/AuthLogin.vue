@@ -3,7 +3,7 @@ import { ref, useId } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { z } from 'zod'
 
-import { Button, Checkbox, FloatLabel, IconField, InputIcon, InputText, Message } from 'primevue'
+import { Button, Checkbox, Dialog, FloatLabel, IconField, InputIcon, InputText, Message } from 'primevue'
 import { Form } from '@primevue/forms'
 import { zodResolver } from '@primevue/forms/resolvers/zod'
 
@@ -37,18 +37,15 @@ const loginData = ref({
 const loginSchema = z.object({
     account: z.string().min(1, { message: '请填写用户名' }),
     password: z.string().min(1, { message: '请填写密码' }),
-    isAccepted: z.literal(true),
 })
-const loginResolver = zodResolver(loginSchema)
+const validateLogin = zodResolver(loginSchema)
+const loginResolver = () => validateLogin({ values: loginData.value })
 
 const isSubmitting = ref(false)
+const agreementDialogVisible = ref(false)
 
-async function onLogin() {
+async function submitLogin() {
     if (isSubmitting.value) return
-    if (!loginSchema.safeParse(loginData.value).success) {
-        return
-    }
-
     isSubmitting.value = true
     try {
         if (!authStore.isReady) await initAuthStore()
@@ -65,6 +62,25 @@ async function onLogin() {
     } finally {
         isSubmitting.value = false
     }
+}
+
+async function onLogin() {
+    if (isSubmitting.value) return
+    if (!loginSchema.safeParse(loginData.value).success) {
+        return
+    }
+    if (!loginData.value.isAccepted) {
+        agreementDialogVisible.value = true
+        return
+    }
+
+    await submitLogin()
+}
+
+function onAgreeAndLogin() {
+    loginData.value.isAccepted = true
+    agreementDialogVisible.value = false
+    void submitLogin()
 }
 </script>
 
@@ -114,7 +130,7 @@ async function onLogin() {
         <div class="input-box">
             <Checkbox v-model="loginData.isAccepted" :input-id="fieldId('isAccepted')" name="isAccepted" binary />
             <label :for="fieldId('isAccepted')"
-                >&nbsp;&nbsp;我已阅读并同意<a href="#" target="_blank">《用户协议》</a></label
+                >&nbsp;&nbsp;我已阅读并同意<a href="#" target="_blank" rel="noopener noreferrer">《用户协议》</a></label
             >
         </div>
 
@@ -123,6 +139,14 @@ async function onLogin() {
 
         <p class="link" @click="emit('forgot')">忘记密码？</p>
     </Form>
+
+    <Dialog v-model:visible="agreementDialogVisible" header="登录青蟹通行证" modal :style="{ width: '24rem' }">
+        <p>是否已阅读并同意<a href="#" target="_blank" rel="noopener noreferrer">《用户协议》</a>？</p>
+        <template #footer>
+            <Button label="不同意" severity="secondary" text @click="agreementDialogVisible = false" />
+            <Button label="同意" @click="onAgreeAndLogin" />
+        </template>
+    </Dialog>
 </template>
 
 <style lang="less" scoped>

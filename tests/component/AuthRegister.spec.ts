@@ -215,4 +215,59 @@ describe('components/AuthRegister', () => {
             expect(wrapper.find(`[id="${id}"]`).exists(), `label for="${id}" 缺少对应控件`).toBe(true)
         }
     })
+
+    describe('用户协议确认弹窗', () => {
+        it('未勾选协议提交时弹出弹窗，点“不同意”仅关闭不注册', async () => {
+            const wrapper = mountRegister()
+
+            await fillForm(wrapper, '26101000000')
+            await wrapper.find('form').trigger('submit')
+            await flushPromises()
+
+            expect(registerMock).not.toHaveBeenCalled()
+            expect(wrapper.find('[data-testid="dialog"]').exists()).toBe(true)
+            expect(wrapper.get('[data-testid="dialog"]').text()).toContain('是否已阅读并同意《用户协议》？')
+
+            const disagreeBtn = wrapper
+                .get('[data-testid="dialog"]')
+                .findAll('button')
+                .find((b) => b.text() === '不同意')!
+            await disagreeBtn.trigger('click')
+            await flushPromises()
+
+            expect(wrapper.find('[data-testid="dialog"]').exists()).toBe(false)
+            expect((inputByName(wrapper, 'isAccepted').element as HTMLInputElement).checked).toBe(false)
+            expect(registerMock).not.toHaveBeenCalled()
+        })
+
+        it('弹窗点击“同意”后自动勾选协议、关闭弹窗并开始注册流程', async () => {
+            const wrapper = mountRegister()
+
+            await fillForm(wrapper, '26101000000')
+            await wrapper.find('form').trigger('submit')
+            await flushPromises()
+
+            const agreeBtn = wrapper
+                .get('[data-testid="dialog"]')
+                .findAll('button')
+                .find((b) => b.text() === '同意')!
+            await agreeBtn.trigger('click')
+            await flushPromises()
+
+            expect(wrapper.find('[data-testid="dialog"]').exists()).toBe(false)
+            expect((inputByName(wrapper, 'isAccepted').element as HTMLInputElement).checked).toBe(true)
+            expect(registerMock).toHaveBeenCalledTimes(1)
+            expect(toastMock).toHaveBeenCalledWith('success', '注册成功', '使用你的通行证登录吧！')
+        })
+
+        it('表单校验未通过时不弹出协议确认弹窗', async () => {
+            const wrapper = mountRegister()
+
+            await wrapper.find('form').trigger('submit')
+            await flushPromises()
+
+            expect(wrapper.find('[data-testid="dialog"]').exists()).toBe(false)
+            expect(registerMock).not.toHaveBeenCalled()
+        })
+    })
 })

@@ -33,7 +33,7 @@ onMounted(async () => {
 <template>
     <main>
         <div class="right">
-            <h2>欢迎使用青蟹</h2>
+            <h2>欢迎使用青蟹通行证</h2>
             <Tabs v-model:value="mode" class="tab-container">
                 <TabList class="tab-list">
                     <Tab value="login" class="tab-value">登录</Tab>
