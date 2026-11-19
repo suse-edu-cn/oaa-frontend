@@ -36,8 +36,11 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const cropVisible = ref(false)
 const cropSrc = ref('')
 const cropImgEl = ref<HTMLImageElement | null>(null)
+const encoding = ref(false)
+const busy = computed(() => props.uploading || encoding.value)
 let cropper: Cropper | null = null
 let cropFile: File | null = null
+let cropSeq = 0
 
 function open() {
     fileInput.value?.click()
@@ -51,11 +54,13 @@ defineExpose({ open, close })
 function onFileChange(event: Event) {
     const target = event.target as HTMLInputElement
     const file = target.files?.[0]
-    // 先清空 input，保证同一文件可重复选择
+    // 保证同一文件可重复选择
     target.value = ''
     if (!file) return
 
-    // 再次选图时先释放上一张临时图片
+    // 再次选图时作废前一次编码并释放上一张临时图片
+    cropSeq++
+    encoding.value = false
     if (cropSrc.value) URL.revokeObjectURL(cropSrc.value)
     cropFile = file
     cropSrc.value = URL.createObjectURL(file)
@@ -83,9 +88,9 @@ function onImageError() {
 }
 
 async function onCropConfirm() {
-    if (!cropper || !cropFile || props.uploading) return
+    if (!cropper || !cropFile || busy.value) return
 
-    // outputSize 作为长边，另一边按裁剪比例计算，避免非 1:1 时被压扁
+    // outputSize 作为长边，另一边按裁剪比例计算
     const width = safeAspect.value >= 1 ? safeOutputSize.value : Math.round(safeOutputSize.value * safeAspect.value)
     const height = safeAspect.value >= 1 ? Math.round(safeOutputSize.value / safeAspect.value) : safeOutputSize.value
     const canvas = cropper.getCroppedCanvas({ width, height })
@@ -93,17 +98,28 @@ async function onCropConfirm() {
         setToast('error', '图片上传失败', '裁剪生成图片失败，请重试')
         return
     }
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9))
-    if (!blob) {
-        setToast('error', '图片上传失败', '裁剪生成图片失败，请重试')
-        return
-    }
 
-    emit('cropped', blob)
+    const seq = ++cropSeq
+    encoding.value = true
+    try {
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9))
+        // 避免误上传已取消的图片
+        if (seq !== cropSeq || !cropVisible.value) return
+        if (!blob) {
+            setToast('error', '图片上传失败', '裁剪生成图片失败，请重试')
+            return
+        }
+
+        emit('cropped', blob)
+    } finally {
+        if (seq === cropSeq) encoding.value = false
+    }
 }
 
 // 释放 cropper 与临时图片
 function releaseResources() {
+    cropSeq++
+    encoding.value = false
     cropper?.destroy()
     cropper = null
     if (cropSrc.value) URL.revokeObjectURL(cropSrc.value)
@@ -148,7 +164,7 @@ onBeforeUnmount(releaseResources)
         />
         <template #footer>
             <Button label="取消" severity="secondary" text :disabled="uploading" @click="close" />
-            <Button label="确认并上传" icon="pi pi-upload" :loading="uploading" @click="onCropConfirm" />
+            <Button label="确认并上传" icon="pi pi-upload" :loading="busy" @click="onCropConfirm" />
         </template>
     </Dialog>
 </template>

@@ -156,6 +156,58 @@ describe('components/ImageCropper', () => {
         expect(wrapper.emitted('cropped')).toBeUndefined()
     })
 
+    it('toBlob 异步编码期间取消关闭弹窗，晚到的编码结果不会抛出 cropped 事件', async () => {
+        const wrapper = mountWithPrimeVue(ImageCropper)
+
+        await selectFile(wrapper, new File(['raw'], 'avatar.png', { type: 'image/png' }))
+        await openCrop(wrapper)
+
+        let finishBlob: ((blob: Blob | null) => void) | null = null
+        cropperState.instances[0].getCroppedCanvas = () => ({
+            toBlob(callback) {
+                finishBlob = callback
+            },
+        })
+
+        await findButton(wrapper, '确认并上传').trigger('click')
+        expect(finishBlob).not.toBeNull()
+
+        // 编码未完成前点击取消关闭弹窗
+        await findButton(wrapper, '取消').trigger('click')
+        await flushPromises()
+
+        finishBlob!(new Blob(['late'], { type: 'image/webp' }))
+        await flushPromises()
+
+        expect(wrapper.emitted('cropped')).toBeUndefined()
+        expect(toastMock).not.toHaveBeenCalled()
+    })
+
+    it('toBlob 异步编码期间连续点击确认不会重复触发编码', async () => {
+        const wrapper = mountWithPrimeVue(ImageCropper)
+
+        await selectFile(wrapper, new File(['raw'], 'avatar.png', { type: 'image/png' }))
+        await openCrop(wrapper)
+
+        const callbacks: ((blob: Blob | null) => void)[] = []
+        cropperState.instances[0].getCroppedCanvas = () => ({
+            toBlob(callback) {
+                callbacks.push(callback)
+            },
+        })
+
+        const confirmBtn = findButton(wrapper, '确认并上传')
+        await confirmBtn.trigger('click')
+        await confirmBtn.trigger('click')
+
+        expect(callbacks).toHaveLength(1)
+
+        callbacks[0](new Blob(['ok'], { type: 'image/webp' }))
+        await flushPromises()
+
+        expect(wrapper.emitted('cropped')).toHaveLength(1)
+    })
+
     it('上传中禁用取消与关闭，确认不会重复触发', async () => {
         const wrapper = mountWithPrimeVue(ImageCropper, { props: { uploading: true } })
 
