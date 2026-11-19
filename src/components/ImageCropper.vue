@@ -75,6 +75,13 @@ function initCropper() {
     })
 }
 
+// 选中损坏或无法解析的图片
+function onImageError() {
+    if (!cropSrc.value) return
+    setToast('error', '图片加载失败', '无法解析所选图片，请重新选择')
+    close()
+}
+
 async function onCropConfirm() {
     if (!cropper || !cropFile || props.uploading) return
 
@@ -82,6 +89,10 @@ async function onCropConfirm() {
     const width = safeAspect.value >= 1 ? safeOutputSize.value : Math.round(safeOutputSize.value * safeAspect.value)
     const height = safeAspect.value >= 1 ? Math.round(safeOutputSize.value / safeAspect.value) : safeOutputSize.value
     const canvas = cropper.getCroppedCanvas({ width, height })
+    if (!canvas) {
+        setToast('error', '图片上传失败', '裁剪生成图片失败，请重试')
+        return
+    }
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9))
     if (!blob) {
         setToast('error', '图片上传失败', '裁剪生成图片失败，请重试')
@@ -126,7 +137,15 @@ onBeforeUnmount(releaseResources)
         :close-on-escape="!uploading"
         class="dialog-cropper"
     >
-        <img ref="cropImgEl" :src="cropSrc" class="crop-img" alt="待裁剪图片" @load="initCropper" />
+        <img
+            v-if="cropSrc"
+            ref="cropImgEl"
+            :src="cropSrc"
+            class="crop-img"
+            alt="待裁剪图片"
+            @load="initCropper"
+            @error="onImageError"
+        />
         <template #footer>
             <Button label="取消" severity="secondary" text :disabled="uploading" @click="close" />
             <Button label="确认并上传" icon="pi pi-upload" :loading="uploading" @click="onCropConfirm" />

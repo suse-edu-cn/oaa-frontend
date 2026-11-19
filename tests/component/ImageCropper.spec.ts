@@ -12,7 +12,7 @@ type CropOptions = { width?: number; height?: number }
 
 // jsdom 没有 canvas 实现，直接模拟 cropper 的输出
 const cropperState = vi.hoisted(() => ({
-    instances: [] as { destroyed: boolean; getCroppedCanvas: (options: CropOptions) => FakeCanvas }[],
+    instances: [] as { destroyed: boolean; getCroppedCanvas: (options: CropOptions) => FakeCanvas | null }[],
     blobCalls: [] as BlobCall[],
     cropOptions: [] as CropOptions[],
 }))
@@ -123,6 +123,37 @@ describe('components/ImageCropper', () => {
 
         expect(wrapper.emitted('cropped')).toBeUndefined()
         expect(toastMock).toHaveBeenCalledWith('error', '图片上传失败', '裁剪生成图片失败，请重试')
+    })
+
+    it('getCroppedCanvas 返回 null 时不崩溃，提示重试且不抛事件', async () => {
+        const wrapper = mountWithPrimeVue(ImageCropper)
+
+        await selectFile(wrapper, new File(['raw'], 'avatar.png', { type: 'image/png' }))
+        await openCrop(wrapper)
+
+        const cropper = cropperState.instances[0]
+        expect(cropper).toBeDefined()
+        cropper.getCroppedCanvas = () => null
+
+        await confirmCrop(wrapper)
+
+        expect(wrapper.emitted('cropped')).toBeUndefined()
+        expect(toastMock).toHaveBeenCalledWith('error', '图片上传失败', '裁剪生成图片失败，请重试')
+    })
+
+    it('图片加载失败（损坏或非图片文件）时提示错误、关闭弹窗并释放 objectURL', async () => {
+        const wrapper = mountWithPrimeVue(ImageCropper)
+
+        await selectFile(wrapper, new File(['broken'], 'broken.png', { type: 'image/png' }))
+        expect(wrapper.findComponent(DialogStub).props('visible')).toBe(true)
+
+        await wrapper.get('img').trigger('error')
+        await flushPromises()
+
+        expect(toastMock).toHaveBeenCalledWith('error', '图片加载失败', '无法解析所选图片，请重新选择')
+        expect(wrapper.findComponent(DialogStub).props('visible')).toBe(false)
+        expect(revokeSpy).toHaveBeenCalledWith('blob:mock')
+        expect(wrapper.emitted('cropped')).toBeUndefined()
     })
 
     it('上传中禁用取消与关闭，确认不会重复触发', async () => {
