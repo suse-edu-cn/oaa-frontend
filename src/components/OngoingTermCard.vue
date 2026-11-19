@@ -13,11 +13,9 @@ const loading = ref(!termStore.loaded)
 
 // 判断现在是否在进行中的活动周期内
 const term = computed<TermInfo | null>(() => {
-    const t = termStore.terms[0]
-    if (!t) return null
     const today = fromDate(new Date())
     // 进行中条件：当前日期 >= 申请提交期开始 && 当前日期 <= 面试审核期结束
-    return today >= t.edit_period.start_at && today <= t.query_period.end_at ? t : null
+    return termStore.terms.find((t) => today >= t.edit_period.start_at && today <= t.query_period.end_at) ?? null
 })
 
 // 获取当前活动阶段
