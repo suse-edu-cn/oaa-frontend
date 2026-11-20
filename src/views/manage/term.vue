@@ -99,6 +99,7 @@ function openEdit(term: TermInfo) {
 }
 
 async function onSave() {
+    if (saving.value || !canSave.value) return
     // 校验 term_id
     if (dialogMode.value === 'edit' && !dialogTargetId.value) {
         setToast('error', '保存失败', '缺少活动周期标识 term_id，请刷新页面后重试')
@@ -113,35 +114,39 @@ async function onSave() {
         start_at: fromDate(formQueryStart.value!),
         end_at: fromDate(formQueryEnd.value!),
     }
+    const isCreate = dialogMode.value === 'create'
+    const title = formTitle.value.trim()
 
     saving.value = true
-    const resp =
-        dialogMode.value === 'create'
+    try {
+        const resp = isCreate
             ? await createTerm({
                   year: formYear.value!,
                   type: formType.value,
-                  title: formTitle.value.trim(),
+                  title,
                   edit_period: editPeriod,
                   query_period: queryPeriod,
               })
             : await updateTerm({
                   term_id: dialogTargetId.value!,
-                  title: formTitle.value.trim(),
+                  title,
                   edit_period: editPeriod,
                   query_period: queryPeriod,
               })
-    saving.value = false
 
-    if (resp?.code == 200) {
-        setToast(
-            'success',
-            dialogMode.value === 'create' ? '新建' : '更新' + '成功',
-            formTitle.value.trim() + '的数据已更新'
-        )
-        dialogVisible.value = false
-        await termStore.refresh()
-    } else {
-        toastApiError('保存失败', resp)
+        if (resp?.code == 200) {
+            setToast(
+                'success',
+                isCreate ? '新建成功' : '更新成功',
+                isCreate ? `${title}已创建` : `${title}的数据已更新`
+            )
+            dialogVisible.value = false
+            await termStore.refresh()
+        } else {
+            toastApiError('保存失败', resp)
+        }
+    } finally {
+        saving.value = false
     }
 }
 
@@ -155,18 +160,21 @@ function openDelete(term: TermInfo) {
 }
 async function onDeleteTerm() {
     const target = deleteTarget.value
-    if (!target) return
+    if (!target || deleting.value) return
 
     deleting.value = true
-    const resp = await deleteTerm(target.id)
-    deleting.value = false
+    try {
+        const resp = await deleteTerm(target.id)
 
-    if (resp?.code == 200) {
-        setToast('success', `${target.title}删除成功`)
-        deleteVisible.value = false
-        await termStore.refresh()
-    } else {
-        toastApiError('删除失败', resp)
+        if (resp?.code == 200) {
+            setToast('success', `${target.title}删除成功`)
+            deleteVisible.value = false
+            await termStore.refresh()
+        } else {
+            toastApiError('删除失败', resp)
+        }
+    } finally {
+        deleting.value = false
     }
 }
 

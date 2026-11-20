@@ -5,13 +5,16 @@ import { Button, Column, DataTable, IconField, InputIcon, InputText, Paginator, 
 
 import { batchUpdateUsers, deleteUser, getUserList } from '@/api/user'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useOrgStore } from '@/stores/org'
 import { toastApiError } from '@/utils/apiError'
+import { initAuthStore } from '@/utils/initAuthStore'
 import setToast from '@/utils/setToast'
 import { useMediaQuery } from '@/utils/useMediaQuery'
 import type { UserBatchUpdateItem, UserInfo } from '@/types'
 
 // 部门和职位的下拉菜单
+const authStore = useAuthStore()
 const orgStore = useOrgStore()
 
 const users = ref<UserInfo[]>([])
@@ -29,7 +32,7 @@ const filteredUsers = computed(() => {
     return users.value.filter((u) => {
         if (dept && u.department !== dept) return false
         if (role && u.role !== role) return false
-        if (kw && ![u.name, u.username, u.student_id].some((v) => v.toLowerCase().includes(kw))) return false
+        if (kw && ![u.name, u.username, u.student_id].some((v) => (v ?? '').toLowerCase().includes(kw))) return false
         return true
     })
 })
@@ -58,19 +61,23 @@ function openDelete(user: UserInfo) {
 
 async function onDelete() {
     const target = deleteTarget.value
-    if (!target) return
+    if (!target || deleting.value) return
 
     deleting.value = true
-    const resp = await deleteUser(target.user_id)
-    deleting.value = false
+    try {
+        const resp = await deleteUser(target.user_id)
 
-    if (resp?.code == 200) {
-        // 前端同步移除该用户
-        users.value = users.value.filter((u) => u.user_id !== target.user_id)
-        setToast('success', '删除成功', `已删除用户 ${target.name}（${target.username}）`)
-        deleteVisible.value = false
-    } else {
-        toastApiError('删除失败', resp)
+        if (resp?.code == 200) {
+            // 前端同步移除该用户
+            users.value = users.value.filter((u) => u.user_id !== target.user_id)
+            delete drafts.value[target.user_id]
+            setToast('success', '删除成功', `已删除用户 ${target.name}（${target.username}）`)
+            deleteVisible.value = false
+        } else {
+            toastApiError('删除失败', resp)
+        }
+    } finally {
+        deleting.value = false
     }
 }
 
@@ -93,7 +100,19 @@ function resetDrafts() {
     drafts.value = next
 }
 
+async function reloadUsers() {
+    const userResp = await getUserList({ is_all: true })
+    if (userResp?.code == 200) {
+        users.value = userResp.data?.list ?? []
+        resetDrafts()
+    } else {
+        toastApiError('获取用户列表失败', userResp)
+    }
+}
+
 async function onSaveBatch() {
+    if (savingBatch.value || !changedUsers.value.length) return
+
     const payload: UserBatchUpdateItem[] = []
     for (const u of changedUsers.value) {
         const d = drafts.value[u.user_id]
@@ -110,39 +129,43 @@ async function onSaveBatch() {
         return
     }
 
-    savingBatch.value = true
-    const resp = await batchUpdateUsers(payload)
-    savingBatch.value = false
+    const updatedSelf = payload.some((p) => p.user_id === authStore.userInfo?.user_id)
 
-    if (resp?.code == 200) {
-        // 本地同步改动，无需重新拉取列表
-        for (const u of users.value) {
-            const d = drafts.value[u.user_id]
-            if (d) {
-                u.department = d.department
-                u.role = d.role
+    savingBatch.value = true
+    try {
+        const resp = await batchUpdateUsers(payload)
+
+        if (resp?.code == 200) {
+            // 本地同步改动，无需重新拉取列表
+            for (const u of users.value) {
+                const d = drafts.value[u.user_id]
+                if (d) {
+                    u.department = d.department
+                    u.role = d.role
+                }
             }
+            setToast('success', '保存成功', `已更新 ${payload.length} 个用户的部门 / 职位`)
+            if (updatedSelf) await initAuthStore()
+        } else if (resp?.code == 400 && Array.isArray(resp.data)) {
+            const detail = resp.data.map((item) => `${item.name}：${item.error_message}`).join('\n')
+            setToast('error', '部分用户更新失败', detail)
+            // 部分成功时重拉列表与草稿对齐后端真实状态，避免重试重复提交已更新行
+            await reloadUsers()
+            if (updatedSelf) await initAuthStore()
+        } else {
+            toastApiError('保存失败', resp)
         }
-        setToast('success', '保存成功', `已更新 ${payload.length} 个用户的部门 / 职位`)
-    } else if (resp?.code == 400 && Array.isArray(resp.data)) {
-        const detail = resp.data.map((item) => `${item.name}：${item.error_message}`).join('\n')
-        setToast('error', '部分用户更新失败', detail)
-    } else {
-        toastApiError('保存失败', resp)
+    } finally {
+        savingBatch.value = false
     }
 }
 
 onMounted(async () => {
-    const [userResp] = await Promise.all([getUserList({ is_all: true }), orgStore.ensureLoaded()])
-
-    if (userResp?.code == 200) {
-        users.value = userResp.data.list
-        resetDrafts()
-    } else {
-        toastApiError('获取用户列表失败', userResp)
+    try {
+        await Promise.all([reloadUsers(), orgStore.ensureLoaded()])
+    } finally {
+        loading.value = false
     }
-
-    loading.value = false
 })
 </script>
 
