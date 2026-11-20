@@ -108,7 +108,9 @@ const filteredApps = computed(() => {
     return apps.value.filter((app) => {
         if (activeFilter.value !== null && app.is_active !== activeFilter.value) return false
         if (!kw) return true
-        return [app.client_id, app.name, app.redirect_uris, app.scope].some((value) => value.toLowerCase().includes(kw))
+        return [app.client_id, app.name, app.redirect_uris, app.scope].some((value) =>
+            (value ?? '').toLowerCase().includes(kw)
+        )
     })
 })
 
@@ -171,24 +173,27 @@ async function onCreate() {
     const clientId = formClientId.value.trim()
 
     saving.value = true
-    const resp = await createApp({
-        client_id: clientId,
-        name,
-        redirect_uris: normalizeSpace(formRedirectUris.value),
-        scope: normalizeSpace(formScope.value),
-    })
-    saving.value = false
+    try {
+        const resp = await createApp({
+            client_id: clientId,
+            name,
+            redirect_uris: normalizeSpace(formRedirectUris.value),
+            scope: normalizeSpace(formScope.value),
+        })
 
-    if (resp?.code == 200) {
-        dialogVisible.value = false
-        if (resp.data?.client_secret) {
-            secretTarget.value = resp.data
-            secretVisible.value = true
+        if (resp?.code == 200) {
+            dialogVisible.value = false
+            if (resp.data?.client_secret) {
+                secretTarget.value = resp.data
+                secretVisible.value = true
+            }
+            setToast('success', '应用已创建', `${name} 已创建，请及时保存 client_secret`)
+            await loadApps()
+        } else {
+            toastApiError('创建应用失败', resp)
         }
-        setToast('success', '应用已创建', `${name} 已创建，请及时保存 client_secret`)
-        await loadApps()
-    } else {
-        toastApiError('创建应用失败', resp)
+    } finally {
+        saving.value = false
     }
 }
 
@@ -198,21 +203,24 @@ async function onUpdate() {
     const name = formName.value.trim()
 
     saving.value = true
-    const resp = await updateApp({
-        client_id: target.client_id,
-        name,
-        redirect_uris: normalizeSpace(formRedirectUris.value),
-        scope: normalizeSpace(formScope.value),
-        is_active: formActive.value,
-    })
-    saving.value = false
+    try {
+        const resp = await updateApp({
+            client_id: target.client_id,
+            name,
+            redirect_uris: normalizeSpace(formRedirectUris.value),
+            scope: normalizeSpace(formScope.value),
+            is_active: formActive.value,
+        })
 
-    if (resp?.code == 200) {
-        dialogVisible.value = false
-        setToast('success', '应用已更新', `${name} 的资料已更新`)
-        await loadApps()
-    } else {
-        toastApiError('更新应用失败', resp)
+        if (resp?.code == 200) {
+            dialogVisible.value = false
+            setToast('success', '应用已更新', `${name} 的资料已更新`)
+            await loadApps()
+        } else {
+            toastApiError('更新应用失败', resp)
+        }
+    } finally {
+        saving.value = false
     }
 }
 
@@ -255,7 +263,7 @@ async function openDetail(app: AppItem) {
 
     const resp = await getAppDetail(app.client_id)
     if (seq !== detailRequests || !detailVisible.value) return
-    if (resp?.code == 200) {
+    if (resp?.code == 200 && resp.data) {
         detailTarget.value = resp.data
     } else {
         toastApiError('获取应用详情失败', resp)
@@ -284,15 +292,18 @@ async function onDelete() {
     if (!target || deleting.value) return
 
     deleting.value = true
-    const resp = await deleteApp(target.client_id)
-    deleting.value = false
+    try {
+        const resp = await deleteApp(target.client_id)
 
-    if (resp?.code == 200) {
-        deleteVisible.value = false
-        setToast('success', '应用删除成功', `应用 ${target.name}（${target.client_id}）已删除`)
-        await loadApps()
-    } else {
-        toastApiError('删除应用失败', resp)
+        if (resp?.code == 200) {
+            deleteVisible.value = false
+            setToast('success', '应用删除成功', `应用 ${target.name}（${target.client_id}）已删除`)
+            await loadApps()
+        } else {
+            toastApiError('删除应用失败', resp)
+        }
+    } finally {
+        deleting.value = false
     }
 }
 
