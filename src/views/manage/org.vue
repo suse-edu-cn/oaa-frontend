@@ -59,6 +59,7 @@ function confirmDept() {
 }
 
 async function onDeptConfirm() {
+    if (deptSaving.value) return
     const name = deptFormName.value.trim()
     if (!name) return
     // 不允许重名
@@ -68,24 +69,27 @@ async function onDeptConfirm() {
     }
 
     deptSaving.value = true
-    const resp =
-        deptDialogMode.value === 'create'
-            ? await createDepartment({ name, type: '部门' })
-            : await updateDepartment({
-                  department_id: deptTargetId.value!,
-                  name,
-                  type: '部门',
-                  is_active: deptFormActive.value,
-              })
-    deptSaving.value = false
+    try {
+        const resp =
+            deptDialogMode.value === 'create'
+                ? await createDepartment({ name, type: '部门' })
+                : await updateDepartment({
+                      department_id: deptTargetId.value!,
+                      name,
+                      type: '部门',
+                      is_active: deptFormActive.value,
+                  })
 
-    if (resp?.code == 200) {
-        setToast('success', deptDialogMode.value === 'create' ? `${name}部门已新建` : `${name}部门已更新`)
-        deptDialogVisible.value = false
-        // 刷新 org 缓存
-        await orgStore.refresh()
-    } else {
-        toastApiError(`${deptDialogTitle.value}失败`, resp)
+        if (resp?.code == 200) {
+            setToast('success', deptDialogMode.value === 'create' ? `${name}部门已新建` : `${name}部门已更新`)
+            deptDialogVisible.value = false
+            // 刷新 org 缓存
+            await orgStore.refresh()
+        } else {
+            toastApiError(`${deptDialogTitle.value}失败`, resp)
+        }
+    } finally {
+        deptSaving.value = false
     }
 }
 /** ============ 部门管理 END ============ */
@@ -136,6 +140,7 @@ function confirmRole() {
 }
 
 async function onRoleConfirm() {
+    if (roleSaving.value) return
     const name = roleFormName.value.trim()
     if (!name) return
     if (roleFormLevel.value === null) return
@@ -148,25 +153,28 @@ async function onRoleConfirm() {
     }
 
     roleSaving.value = true
-    const resp =
-        roleDialogMode.value === 'create'
-            ? await createRole({ name, level, type: '部门' })
-            : await updateRole({
-                  role_id: roleTargetId.value!,
-                  name,
-                  level,
-                  type: '部门',
-                  is_active: roleFormActive.value,
-              })
-    roleSaving.value = false
+    try {
+        const resp =
+            roleDialogMode.value === 'create'
+                ? await createRole({ name, level, type: '部门' })
+                : await updateRole({
+                      role_id: roleTargetId.value!,
+                      name,
+                      level,
+                      type: '部门',
+                      is_active: roleFormActive.value,
+                  })
 
-    if (resp?.code == 200) {
-        setToast('success', roleDialogMode.value === 'create' ? `${name}职位已创建` : `${name}职位已更新`)
-        roleDialogVisible.value = false
-        // 刷新组织架构缓存
-        await orgStore.refresh()
-    } else {
-        toastApiError(`${roleDialogTitle.value}失败`, resp)
+        if (resp?.code == 200) {
+            setToast('success', roleDialogMode.value === 'create' ? `${name}职位已创建` : `${name}职位已更新`)
+            roleDialogVisible.value = false
+            // 刷新组织架构缓存
+            await orgStore.refresh()
+        } else {
+            toastApiError(`${roleDialogTitle.value}失败`, resp)
+        }
+    } finally {
+        roleSaving.value = false
     }
 }
 /** ============ 职位管理 END ============ */
@@ -243,12 +251,14 @@ onMounted(async () => {
                     fluid
                     @keyup.enter="onDeptConfirm"
                 />
-                <div>启用</div>
-                <ToggleSwitch
-                    v-model="deptFormActive"
-                    input-id="dept-active"
-                    @update:model-value="onDeptActiveChange"
-                />
+                <template v-if="deptDialogMode === 'edit'">
+                    <div>启用</div>
+                    <ToggleSwitch
+                        v-model="deptFormActive"
+                        input-id="dept-active"
+                        @update:model-value="onDeptActiveChange"
+                    />
+                </template>
             </div>
             <template #footer>
                 <Button label="取消" severity="secondary" text @click="deptDialogVisible = false" />
@@ -274,18 +284,21 @@ onMounted(async () => {
                 />
                 <div>权限等级</div>
                 <InputNumber
-                    id="role-level"
                     v-model="roleFormLevel"
+                    input-id="role-level"
+                    :min="0"
+                    :use-grouping="false"
                     fluid
-                    :use-group="false"
                     @keyup.enter="onRoleConfirm"
                 />
-                <div>启用</div>
-                <ToggleSwitch
-                    v-model="roleFormActive"
-                    input-id="role-active"
-                    @update:model-value="onRoleActiveChange"
-                />
+                <template v-if="roleDialogMode === 'edit'">
+                    <div>启用</div>
+                    <ToggleSwitch
+                        v-model="roleFormActive"
+                        input-id="role-active"
+                        @update:model-value="onRoleActiveChange"
+                    />
+                </template>
             </div>
             <template #footer>
                 <Button label="取消" severity="secondary" text @click="roleDialogVisible = false" />
