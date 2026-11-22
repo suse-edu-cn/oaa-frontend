@@ -102,6 +102,64 @@ describe('stores/term', () => {
         expect(store.terms[0].title).toBe('2027 春季换届')
     })
 
+    it('ensureLoaded 在途时调用 refresh 会发起新请求，且晚到的旧响应不会覆盖新数据', async () => {
+        const firstGate = deferred<ApiResult<TermInfo[]>>()
+        const secondGate = deferred<ApiResult<TermInfo[]>>()
+        termListMock.mockReturnValueOnce(firstGate.promise).mockReturnValueOnce(secondGate.promise)
+        const store = useTermStore()
+
+        const initial = store.ensureLoaded()
+        const refreshed = store.refresh()
+
+        expect(termListMock).toHaveBeenCalledTimes(2)
+        expect(store.loading).toBe(true)
+
+        // 新请求先返回，写入最新数据
+        secondGate.resolve({
+            code: 200,
+            message: 'ok',
+            data: [makeTerm({ id: 9, title: '最新周期' })],
+        })
+        await expect(refreshed).resolves.toBe(true)
+        expect(store.terms).toHaveLength(1)
+        expect(store.terms[0].id).toBe(9)
+        expect(store.loading).toBe(false)
+
+        // 旧请求晚到，不得覆盖新数据
+        firstGate.resolve({
+            code: 200,
+            message: 'ok',
+            data: [makeTerm({ id: 1, title: '过期周期' })],
+        })
+        await initial
+
+        expect(store.terms[0].id).toBe(9)
+        expect(store.terms[0].title).toBe('最新周期')
+    })
+
+    it('ensureLoaded 旧请求先返回时不会提前结束 refresh 的 loading 状态', async () => {
+        const firstGate = deferred<ApiResult<TermInfo[]>>()
+        const secondGate = deferred<ApiResult<TermInfo[]>>()
+        termListMock.mockReturnValueOnce(firstGate.promise).mockReturnValueOnce(secondGate.promise)
+        const store = useTermStore()
+
+        const initial = store.ensureLoaded()
+        const refreshed = store.refresh()
+
+        firstGate.resolve({ code: 500, message: '旧请求失败', data: null } as never)
+        await initial
+
+        // 旧请求失败不应弹 Toast 也不应提前关掉 loading
+        expect(toastMock).not.toHaveBeenCalled()
+        expect(store.loading).toBe(true)
+
+        secondGate.resolve({ code: 200, message: 'ok', data: [makeTerm({ id: 10 })] })
+        await expect(refreshed).resolves.toBe(true)
+
+        expect(store.loading).toBe(false)
+        expect(store.terms[0].id).toBe(10)
+    })
+
     it('加载周期时计算 isInTerm，覆盖申请提交期、面试审核期与区间外', async () => {
         vi.useFakeTimers()
         termListMock.mockResolvedValue({ code: 200, message: 'ok', data: [makeTerm()] })

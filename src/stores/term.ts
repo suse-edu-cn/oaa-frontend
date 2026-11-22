@@ -19,6 +19,8 @@ export const useTermStore = defineStore('term', () => {
     const isInTerm = ref(false)
     // 并发调用共享请求
     let inflight: Promise<boolean> | null = null
+    // refresh() 递增序号发起新请求，避免复用变更前的在途请求
+    let requestSeq = 0
 
     /**
      * 重新判定当前是否处于任一周期内
@@ -29,10 +31,11 @@ export const useTermStore = defineStore('term', () => {
         isInTerm.value = terms.value.some((t) => today >= t.edit_period.start_at && today <= t.query_period.end_at)
     }
 
-    async function fetchTerms(): Promise<boolean> {
+    async function fetchTerms(seq: number): Promise<boolean> {
         loading.value = true
         try {
             const resp = await getTermList()
+            if (seq !== requestSeq) return loaded.value
             if (resp?.code == 200) {
                 terms.value = resp.data ?? []
                 loaded.value = true
@@ -43,18 +46,20 @@ export const useTermStore = defineStore('term', () => {
             loaded.value = false
             return false
         } finally {
-            loading.value = false
+            if (seq === requestSeq) loading.value = false
         }
     }
 
     function run(force: boolean): Promise<boolean> {
         if (!force && loaded.value) return Promise.resolve(true)
-        if (!inflight) {
-            inflight = fetchTerms().finally(() => {
-                inflight = null
-            })
-        }
-        return inflight
+        if (!force && inflight) return inflight
+
+        const seq = ++requestSeq
+        const promise = fetchTerms(seq).finally(() => {
+            if (inflight === promise) inflight = null
+        })
+        inflight = promise
+        return promise
     }
 
     function ensureLoaded(): Promise<boolean> {
