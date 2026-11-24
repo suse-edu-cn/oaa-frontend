@@ -24,9 +24,21 @@ if (!existsSync(oaaDir)) die('upload-oss', '缺少 dist/_oaa/，请先执行 pnp
 if (!endpoint || !accessKey || !secretKey) {
     die('upload-oss', '缺少 deploy.local.json 中的 minioEndpoint / minioAccessKey / minioSecretKey 配置')
 }
+// 防止 deploy.local.json 与构建期 .env（VITE_OSS_ORIGIN / VITE_OSS_BUCKET_FE）不一致导致上传到错误位置
+if (endpoint !== cfg.ossOrigin) {
+    die('upload-oss', `deploy.local.json 的 object.endpoint (${endpoint}) 与构建配置 VITE_OSS_ORIGIN (${cfg.ossOrigin}) 不一致`)
+}
+if (bucket !== cfg.ossBucket) {
+    die('upload-oss', `deploy.local.json 的 object.bucket (${bucket}) 与构建配置 VITE_OSS_BUCKET_FE (${cfg.ossBucket}) 不一致`)
+}
 
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
 const prefix = `v${pkg.version}`
+const expectedBase = `${endpoint}/${bucket}/${prefix}/`
+const indexHtmlPath = resolve(dist, 'index.html')
+if (existsSync(indexHtmlPath) && !readFileSync(indexHtmlPath, 'utf8').includes(expectedBase)) {
+    die('upload-oss', `dist/index.html 引用的资源基地址不是 ${expectedBase}，请重新执行 pnpm build`)
+}
 const target = `${alias}/${bucket}/${prefix}`
 
 // 1. 配置别名

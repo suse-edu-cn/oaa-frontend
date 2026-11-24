@@ -4,10 +4,12 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { loadDeployConfig } from './load-config.mjs'
 import { externalWorkboxFiles } from './sw-runtime.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const dist = resolve(root, 'dist')
+const cfg = loadDeployConfig()
 
 function fail(message) {
     console.error(`[validate-dist] ${message}`)
@@ -30,9 +32,10 @@ const indexHtml = readFileSync(resolve(dist, 'index.html'), 'utf8')
 if (!indexHtml.includes('<div id="app">')) fail('dist/index.html 未包含 #app 容器')
 if (/<div id="app">\s*<\/div>/.test(indexHtml)) fail('dist/index.html 未注入预渲染首页，请先执行 pnpm build')
 
-// 版本号必须和 package.json 一致
-if (!indexHtml.includes(`/oaa-fe/${version}/`)) {
-    fail(`dist/index.html 的资源不是 ${version}（package.json 已改版本但未重新构建？）`)
+// 资源地址（域名 + bucket + 版本号）必须和 .env 与 package.json 一致
+const expectedBase = `${cfg.ossOrigin}/${cfg.ossBucket}/${version}/`
+if (!indexHtml.includes(expectedBase)) {
+    fail(`dist/index.html 的资源基地址不是 ${expectedBase}（修改了版本或 OSS 配置但未重新构建？）`)
 }
 
 // index 里引用的 _oaa 资源必须都在本地，避免上传后 404
@@ -62,8 +65,8 @@ try {
     fail('dist/manifest.webmanifest 不是合法 JSON')
 }
 for (const icon of manifest.icons ?? []) {
-    if (!String(icon.src).startsWith('http')) {
-        fail(`manifest 图标不是绝对地址: ${icon.src}`)
+    if (!String(icon.src).startsWith(expectedBase)) {
+        fail(`manifest 图标地址不是预期资源基地址 ${expectedBase}: ${icon.src}`)
     }
 }
 

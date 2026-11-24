@@ -51,8 +51,9 @@ const home = await request('/')
 if (home.response.status !== 200) die('post-deploy-check', `首页返回 ${home.response.status}`)
 const html = await home.response.text()
 if (!html.includes('<div id="app">')) die('post-deploy-check', '首页缺少 #app 容器')
-if (!html.includes(`/oaa-fe/${version}/`)) {
-    die('post-deploy-check', `首页引用的不是 ${version} 的产物（Nginx 未切换或 CDN 缓存未失效）`)
+const expectedBase = `${cfg.ossOrigin}/${cfg.ossBucket}/${version}/`
+if (!html.includes(expectedBase)) {
+    die('post-deploy-check', `首页引用的不是 ${expectedBase} 的产物（Nginx 未切换或 CDN 缓存未失效）`)
 }
 const entry = html.match(/https?:\/\/[^"' ]+\/_oaa\/[^"' ]+\.js/)
 if (!entry) die('post-deploy-check', '首页未找到入口脚本')

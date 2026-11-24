@@ -30,9 +30,10 @@ try {
 // https://vite.dev/config/
 export default defineConfig(({ command, mode, isSsrBuild }) => {
     const env = loadEnv(mode, import.meta.dirname, '')
-    const ossOrigin = env.VITE_OSS_ORIGIN || 'https://obj.suseoaa.com'
+    const ossOrigin = (env.VITE_OSS_ORIGIN || 'https://obj.suseoaa.com').replace(/\/+$/, '')
+    const ossBucket = (env.VITE_OSS_BUCKET_FE || 'oaa-fe').replace(/^\/+|\/+$/g, '')
     const ossVersion = 'v' + pkgInfo.version
-    const ossBase = command === 'serve' ? '/' : `${ossOrigin}/oaa-fe/${ossVersion}/`
+    const ossBase = command === 'serve' ? '/' : `${ossOrigin}/${ossBucket}/${ossVersion}/`
     const pwaIcon = (file: string) => ossBase + file
     // 注：sw 的 urlPattern 会被序列化进 sw.js，此处在构建期写成正则字面量
     const ossOriginRe = ossOrigin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
