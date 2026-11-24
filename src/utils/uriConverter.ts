@@ -4,7 +4,7 @@
 const escapeRe = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const OSS_ORIGIN = (import.meta.env.VITE_OSS_ORIGIN || 'https://obj.suseoaa.com').replace(/\/+$/, '')
-const OSS_IMG_BUCKET = (import.meta.env.VITE_OSS_IMG_BUCKET || 'oaa-img').replace(/^\/+|\/+$/g, '')
+const OSS_IMG_BUCKET = (import.meta.env.VITE_OSS_BUCKET_IMG || 'oaa-img').replace(/^\/+|\/+$/g, '')
 const BUCKET_PREFIX = `${OSS_IMG_BUCKET}/`
 const OSS_URL_RE = new RegExp(
     `!\\[([^\\]]*)\\]\\((${escapeRe(OSS_ORIGIN)}\\/${escapeRe(OSS_IMG_BUCKET)}\\/[^)\\s]+)(?:\\s+['"][^'"]*['"])?\\)`,

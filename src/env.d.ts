@@ -3,7 +3,7 @@
 interface ImportMetaEnv {
     readonly VITE_API_URL: string
     readonly VITE_OSS_ORIGIN: string
-    readonly VITE_OSS_IMG_BUCKET: string
+    readonly VITE_OSS_BUCKET_IMG: string
     readonly VITE_PROXY_API_TARGET?: string
 }
 

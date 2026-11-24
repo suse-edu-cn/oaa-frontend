@@ -8,7 +8,7 @@ const OSS_IMG_BUCKET = 'oaa-img'
 describe('utils/uriConverter', () => {
     it('从 .env 读取 OSS 域名与图片桶', () => {
         expect(import.meta.env.VITE_OSS_ORIGIN).toBe(OSS_ORIGIN)
-        expect(import.meta.env.VITE_OSS_IMG_BUCKET).toBe(OSS_IMG_BUCKET)
+        expect(import.meta.env.VITE_OSS_BUCKET_IMG).toBe(OSS_IMG_BUCKET)
     })
 
     describe('urlToUri', () => {
