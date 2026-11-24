@@ -372,4 +372,34 @@ describe('components/ApplicationForm', () => {
         expect(wrapper.find(`[id="${describedBy}"]`).text()).toContain('请填写有效的手机号')
         expect(phone.attributes('aria-invalid')).toBe('true')
     })
+
+    it('Select、DatePicker 通过 pt 透传 ARIA 到内部聚焦控件，头像上传器同样关联错误提示', async () => {
+        const wrapper = await mountForm({})
+
+        await wrapper.find('.confirm-row input[type="checkbox"]').setValue(true)
+        await wrapper.find('button').trigger('click')
+        await flushPromises()
+
+        const selects = wrapper.findAllComponents(SelectStub)
+        expect(selects).toHaveLength(6)
+        for (const select of selects) {
+            const pt = select.props('pt') as { label?: Record<string, unknown> } | undefined
+            expect(pt?.label?.['aria-invalid']).toBe(true)
+            const describedBy = String(pt?.label?.['aria-describedby'] ?? '')
+            expect(describedBy).toBeTruthy()
+            expect(wrapper.find(`[id="${describedBy}"]`).exists()).toBe(true)
+        }
+
+        const datePicker = wrapper.findComponent(DatePickerStub)
+        const dpPt = datePicker.props('pt') as { pcInputText?: { root?: Record<string, unknown> } } | undefined
+        expect(dpPt?.pcInputText?.root?.['aria-invalid']).toBe(true)
+        const dpDescribedBy = String(dpPt?.pcInputText?.root?.['aria-describedby'] ?? '')
+        expect(wrapper.find(`[id="${dpDescribedBy}"]`).text()).toContain('请选择出生日期')
+
+        const uploader = wrapper.get('[aria-label="上传本人真实照片"]')
+        expect(uploader.attributes('aria-invalid')).toBe('true')
+        const avatarDescribedBy = uploader.attributes('aria-describedby')
+        expect(avatarDescribedBy).toBeTruthy()
+        expect(wrapper.find(`[id="${avatarDescribedBy}"]`).text()).toContain('请上传头像')
+    })
 })

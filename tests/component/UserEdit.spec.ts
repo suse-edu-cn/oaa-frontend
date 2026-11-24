@@ -81,14 +81,30 @@ describe('views/user/edit 编辑个人资料', () => {
         expect(toastMock).toHaveBeenCalledWith('warn', '请完善个人信息', '请上传有效的头像')
     })
 
-    it('邮箱非法时显示内联错误且不提交', async () => {
+    it('邮箱非法时显示内联错误、关联 ARIA 且不提交', async () => {
         const wrapper = await mountView()
-        await wrapper.find('input[name="email"]').setValue('not-an-email')
+        const emailInput = wrapper.get('input[name="email"]')
+        await emailInput.setValue('not-an-email')
 
         await wrapper.find('form').trigger('submit')
         await flushPromises()
 
         expect(wrapper.text()).toContain('请填写有效的邮箱')
+        expect(emailInput.attributes('aria-invalid')).toBe('true')
+        const describedBy = emailInput.attributes('aria-describedby')
+        expect(describedBy).toBeTruthy()
+        expect(wrapper.get(`[id="${describedBy}"]`).text()).toContain('请填写有效的邮箱')
         expect(updateMock).not.toHaveBeenCalled()
+    })
+
+    it('每个 label 都指向存在的输入框控件', async () => {
+        const wrapper = await mountView()
+        const labels = wrapper.findAll('label[for]')
+        expect(labels).toHaveLength(4)
+
+        for (const label of labels) {
+            const id = label.attributes('for')!
+            expect(wrapper.find(`input[id="${id}"]`).exists(), `label for="${id}" 缺少对应 input`).toBe(true)
+        }
     })
 })

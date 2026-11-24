@@ -167,39 +167,56 @@ onMounted(async () => {
             <!-- 表单 -->
             <div class="info">
                 <div>
-                    <label for="student_id">学号</label>
+                    <label :for="fieldId('student_id')">学号</label>
                     <IconField>
                         <InputIcon class="pi pi-id-card" />
-                        <InputText name="student_id" v-model="updateData.student_id" disabled />
+                        <InputText
+                            :id="fieldId('student_id')"
+                            name="student_id"
+                            v-model="updateData.student_id"
+                            disabled
+                        />
                     </IconField>
                     <Message severity="error" size="small" variant="simple">&nbsp;</Message>
                 </div>
                 <div>
-                    <label for="name">姓名</label>
+                    <label :for="fieldId('name')">姓名</label>
                     <IconField>
                         <InputIcon class="pi pi-user" />
-                        <InputText name="name" v-model="updateData.name" disabled />
+                        <InputText :id="fieldId('name')" name="name" v-model="updateData.name" disabled />
                     </IconField>
                     <Message severity="error" size="small" variant="simple">&nbsp;</Message>
                 </div>
                 <div>
-                    <label for="username">用户名</label>
+                    <label :for="fieldId('username')">用户名</label>
                     <IconField>
                         <InputIcon class="pi pi-users" />
-                        <InputText name="username" v-model="updateData.username" />
+                        <InputText
+                            :id="fieldId('username')"
+                            name="username"
+                            v-model="updateData.username"
+                            :aria-invalid="Boolean(errors.username)"
+                            :aria-describedby="errors.username ? fieldId('username-error') : undefined"
+                        />
                     </IconField>
-                    <Message severity="error" size="small" variant="simple">
+                    <Message :id="fieldId('username-error')" severity="error" size="small" variant="simple">
                         <span v-if="errors.username">{{ errors.username }}</span
                         >&nbsp;
                     </Message>
                 </div>
                 <div>
-                    <label for="email">邮箱</label>
+                    <label :for="fieldId('email')">邮箱</label>
                     <IconField>
                         <InputIcon class="pi pi-envelope" />
-                        <InputText name="email" v-model="updateData.email" />
+                        <InputText
+                            :id="fieldId('email')"
+                            name="email"
+                            v-model="updateData.email"
+                            :aria-invalid="Boolean(errors.email)"
+                            :aria-describedby="errors.email ? fieldId('email-error') : undefined"
+                        />
                     </IconField>
-                    <Message severity="error" size="small" variant="simple">
+                    <Message :id="fieldId('email-error')" severity="error" size="small" variant="simple">
                         <span v-if="errors.email">{{ errors.email }}</span
                         >&nbsp;
                     </Message>

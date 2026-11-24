@@ -131,6 +131,8 @@ function onAgreeAndRegister() {
                     <InputText
                         :id="fieldId('student_id')"
                         v-model="registerData.student_id"
+                        :aria-invalid="Boolean($form.student_id?.invalid)"
+                        :aria-describedby="fieldId('student_id') + '-error'"
                         name="student_id"
                         inputmode="numeric"
                         maxlength="12"
@@ -141,7 +143,7 @@ function onAgreeAndRegister() {
                 </IconField>
                 <label :for="fieldId('student_id')">学号</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('student_id') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.student_id?.invalid">{{ $form.student_id.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -154,6 +156,8 @@ function onAgreeAndRegister() {
                     <InputText
                         :id="fieldId('grade')"
                         v-model="registerData.grade"
+                        :aria-invalid="Boolean($form.grade?.invalid)"
+                        :aria-describedby="fieldId('grade') + '-error'"
                         name="grade"
                         inputmode="numeric"
                         maxlength="4"
@@ -163,7 +167,7 @@ function onAgreeAndRegister() {
                 </IconField>
                 <label :for="fieldId('grade')">入学年份</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('grade') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.grade?.invalid">{{ $form.grade.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -176,6 +180,8 @@ function onAgreeAndRegister() {
                     <InputText
                         :id="fieldId('name')"
                         v-model="registerData.name"
+                        :aria-invalid="Boolean($form.name?.invalid)"
+                        :aria-describedby="fieldId('name') + '-error'"
                         name="name"
                         size="large"
                         class="input-box"
@@ -183,7 +189,7 @@ function onAgreeAndRegister() {
                 </IconField>
                 <label :for="fieldId('name')">姓名</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('name') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.name?.invalid">{{ $form.name.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -196,6 +202,8 @@ function onAgreeAndRegister() {
                     <InputText
                         :id="fieldId('username')"
                         v-model="registerData.username"
+                        :aria-invalid="Boolean($form.username?.invalid)"
+                        :aria-describedby="fieldId('username') + '-error'"
                         name="username"
                         size="large"
                         class="input-box"
@@ -203,7 +211,7 @@ function onAgreeAndRegister() {
                 </IconField>
                 <label :for="fieldId('username')">用户名</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('username') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.username?.invalid">{{ $form.username.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -216,6 +224,8 @@ function onAgreeAndRegister() {
                     <InputText
                         :id="fieldId('email')"
                         v-model="registerData.email"
+                        :aria-invalid="Boolean($form.email?.invalid)"
+                        :aria-describedby="fieldId('email') + '-error'"
                         name="email"
                         size="large"
                         class="input-box"
@@ -223,7 +233,7 @@ function onAgreeAndRegister() {
                 </IconField>
                 <label :for="fieldId('email')">邮箱</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('email') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.email?.invalid">{{ $form.email.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -236,6 +246,8 @@ function onAgreeAndRegister() {
                     <InputText
                         :id="fieldId('password')"
                         v-model="registerData.password"
+                        :aria-invalid="Boolean($form.password?.invalid)"
+                        :aria-describedby="fieldId('password') + '-error'"
                         name="password"
                         type="password"
                         size="large"
@@ -244,7 +256,7 @@ function onAgreeAndRegister() {
                 </IconField>
                 <label :for="fieldId('password')">密码</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('password') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.password?.invalid">{{ $form.password.error?.message }}</span
                 >&nbsp;
             </Message>

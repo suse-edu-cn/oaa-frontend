@@ -47,6 +47,7 @@ export const SelectStub = defineComponent({
         placeholder: String,
         inputId: String,
         disabled: Boolean,
+        pt: Object,
     },
     emits: ['update:modelValue', 'change'],
     setup(props, { emit }) {
@@ -84,6 +85,7 @@ export const DatePickerStub = defineComponent({
         maxDate: { type: Object as PropType<Date | null>, default: null },
         inputId: String,
         disabled: Boolean,
+        pt: Object,
     },
     emits: ['update:modelValue'],
     setup(props) {

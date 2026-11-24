@@ -277,6 +277,27 @@ function onSubmit() {
     )
 }
 
+// PrimeVue Select / DatePicker 透传 ARIA 到实际可聚焦内部控件，保持外层样式不变
+function selectA11yPt(field: string) {
+    return {
+        label: {
+            'aria-invalid': Boolean(errors.value[field]),
+            'aria-describedby': `${fieldId(field)}-error`,
+        },
+    }
+}
+
+function datePickerA11yPt(field: string) {
+    return {
+        pcInputText: {
+            root: {
+                'aria-invalid': Boolean(errors.value[field]),
+                'aria-describedby': `${fieldId(field)}-error`,
+            },
+        },
+    }
+}
+
 // 下拉选项（周期 / 部门 / 职位）加载完成前用骨架占位
 const optionsLoading = ref(true)
 
@@ -302,6 +323,7 @@ onMounted(async () => {
                             <Skeleton v-if="optionsLoading" height="32px" width="100%" />
                             <Select
                                 :input-id="fieldId('termId')"
+                                :pt="termDisabled ? undefined : selectA11yPt('termId')"
                                 v-else
                                 v-model="formData.termId"
                                 :options="terms"
@@ -311,7 +333,13 @@ onMounted(async () => {
                                 :disabled="termDisabled"
                             />
                             <Message v-if="termDisabled" variant="simple" />
-                            <Message v-else severity="error" size="small" variant="simple">
+                            <Message
+                                v-else
+                                :id="fieldId('termId') + '-error'"
+                                severity="error"
+                                size="small"
+                                variant="simple"
+                            >
                                 {{ errors.termId }}
                             </Message>
                         </div>
@@ -377,8 +405,7 @@ onMounted(async () => {
                             <label :for="fieldId('gender')">性别</label>
                             <Select
                                 :input-id="fieldId('gender')"
-                                :aria-invalid="Boolean(errors.gender)"
-                                :aria-describedby="fieldId('gender') + '-error'"
+                                :pt="selectA11yPt('gender')"
                                 v-model="formData.gender"
                                 :options="['男', '女']"
                                 placeholder="请选择"
@@ -391,8 +418,7 @@ onMounted(async () => {
                             <label :for="fieldId('birth_date')">出生日期</label>
                             <DatePicker
                                 :input-id="fieldId('birth_date')"
-                                :aria-invalid="Boolean(errors.birth_date)"
-                                :aria-describedby="fieldId('birth_date') + '-error'"
+                                :pt="datePickerA11yPt('birth_date')"
                                 v-model="birthDate"
                                 date-format="yy-mm-dd"
                                 placeholder="请选择出生日期"
@@ -470,8 +496,7 @@ onMounted(async () => {
                             <Skeleton v-if="optionsLoading" height="2.5rem" width="100%" />
                             <Select
                                 :input-id="fieldId('firstDept')"
-                                :aria-invalid="Boolean(errors.firstDept)"
-                                :aria-describedby="fieldId('firstDept') + '-error'"
+                                :pt="selectA11yPt('firstDept')"
                                 v-else
                                 v-model="formData.firstDept"
                                 :options="firstDeptOptions"
@@ -495,8 +520,7 @@ onMounted(async () => {
                             <Skeleton v-if="optionsLoading" height="2.5rem" width="100%" />
                             <Select
                                 :input-id="fieldId('firstRole')"
-                                :aria-invalid="Boolean(errors.firstRole)"
-                                :aria-describedby="fieldId('firstRole') + '-error'"
+                                :pt="selectA11yPt('firstRole')"
                                 v-else
                                 v-model="formData.firstRole"
                                 :options="firstRoleOptions"
@@ -524,8 +548,7 @@ onMounted(async () => {
                             <Skeleton v-if="optionsLoading" height="2.5rem" width="100%" />
                             <Select
                                 :input-id="fieldId('secondDept')"
-                                :aria-invalid="Boolean(errors.secondDept)"
-                                :aria-describedby="fieldId('secondDept') + '-error'"
+                                :pt="selectA11yPt('secondDept')"
                                 v-else
                                 v-model="formData.secondDept"
                                 :options="secondDeptOptions"
@@ -549,8 +572,7 @@ onMounted(async () => {
                             <Skeleton v-if="optionsLoading" height="2.5rem" width="100%" />
                             <Select
                                 :input-id="fieldId('secondRole')"
-                                :aria-invalid="Boolean(errors.secondRole)"
-                                :aria-describedby="fieldId('secondRole') + '-error'"
+                                :pt="selectA11yPt('secondRole')"
                                 v-else
                                 v-model="formData.secondRole"
                                 :options="secondRoleOptions"
@@ -624,10 +646,12 @@ onMounted(async () => {
                     height="180px"
                     alt="照片"
                     aria-label="上传本人真实照片"
+                    :aria-invalid="Boolean(errors.avatar)"
+                    :aria-describedby="fieldId('avatar') + '-error'"
                     @uploaded="onAvatarUploaded"
                 />
                 <div class="tip">上传本人真实照片，大小不得超过 4MB</div>
-                <Message severity="error" size="small" variant="simple">
+                <Message :id="fieldId('avatar') + '-error'" severity="error" size="small" variant="simple">
                     {{ errors.avatar }}
                 </Message>
             </div>

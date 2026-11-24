@@ -92,6 +92,8 @@ async function onChangePass() {
                     <InputText
                         :id="fieldId('oldPassword')"
                         v-model="changeData.oldPassword"
+                        :aria-invalid="Boolean($form.oldPassword?.invalid)"
+                        :aria-describedby="fieldId('oldPassword') + '-error'"
                         name="oldPassword"
                         type="password"
                         size="large"
@@ -100,7 +102,7 @@ async function onChangePass() {
                 </IconField>
                 <label :for="fieldId('oldPassword')">旧密码</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('oldPassword') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.oldPassword?.invalid">{{ $form.oldPassword.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -113,6 +115,8 @@ async function onChangePass() {
                     <InputText
                         :id="fieldId('newPassword')"
                         v-model="changeData.newPassword"
+                        :aria-invalid="Boolean($form.newPassword?.invalid)"
+                        :aria-describedby="fieldId('newPassword') + '-error'"
                         name="newPassword"
                         type="password"
                         size="large"
@@ -121,7 +125,7 @@ async function onChangePass() {
                 </IconField>
                 <label :for="fieldId('newPassword')">新密码</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('newPassword') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.newPassword?.invalid">{{ $form.newPassword.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -134,6 +138,8 @@ async function onChangePass() {
                     <InputText
                         :id="fieldId('confirmPassword')"
                         v-model="changeData.confirmPassword"
+                        :aria-invalid="Boolean($form.confirmPassword?.invalid)"
+                        :aria-describedby="fieldId('confirmPassword') + '-error'"
                         name="confirmPassword"
                         type="password"
                         size="large"
@@ -142,7 +148,7 @@ async function onChangePass() {
                 </IconField>
                 <label :for="fieldId('confirmPassword')">确认新密码</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('confirmPassword') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.confirmPassword?.invalid">{{ $form.confirmPassword.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -151,7 +157,7 @@ async function onChangePass() {
         <br />
         <Button type="submit" label="修改密码" class="input-box" :loading="isSubmitting" />
 
-        <p class="link" @click="mode = 'reset'">忘记原密码？重置密码</p>
+        <button type="button" class="link" @click="mode = 'reset'">忘记原密码？重置密码</button>
     </Form>
 </template>
 
@@ -169,8 +175,19 @@ async function onChangePass() {
     }
 
     .link {
+        margin: 1em 0;
+        padding: 0;
+        border: none;
+        background: transparent;
+        font: inherit;
         color: var(--e-color-theme);
         cursor: pointer;
+
+        &:focus-visible {
+            outline: 2px solid var(--e-color-theme);
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
     }
 }
 </style>

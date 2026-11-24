@@ -93,6 +93,8 @@ function onAgreeAndLogin() {
                     <InputText
                         :id="fieldId('account')"
                         v-model="loginData.account"
+                        :aria-invalid="Boolean($form.account?.invalid)"
+                        :aria-describedby="fieldId('account') + '-error'"
                         name="account"
                         size="large"
                         class="input-box"
@@ -100,7 +102,7 @@ function onAgreeAndLogin() {
                 </IconField>
                 <label :for="fieldId('account')">用户名 / 邮箱 / 学号</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('account') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.account?.invalid">{{ $form.account.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -113,6 +115,8 @@ function onAgreeAndLogin() {
                     <InputText
                         :id="fieldId('password')"
                         v-model="loginData.password"
+                        :aria-invalid="Boolean($form.password?.invalid)"
+                        :aria-describedby="fieldId('password') + '-error'"
                         name="password"
                         type="password"
                         size="large"
@@ -121,7 +125,7 @@ function onAgreeAndLogin() {
                 </IconField>
                 <label :for="fieldId('password')">密码</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('password') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.password?.invalid">{{ $form.password.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -137,7 +141,7 @@ function onAgreeAndLogin() {
         <br />
         <Button type="submit" label="登录" class="input-box" :loading="isSubmitting" />
 
-        <p class="link" @click="emit('forgot')">忘记密码？</p>
+        <button type="button" class="link" @click="emit('forgot')">忘记密码？</button>
     </Form>
 
     <Dialog v-model:visible="agreementDialogVisible" header="登录青蟹通行证" modal :style="{ width: '24rem' }">
@@ -163,8 +167,19 @@ function onAgreeAndLogin() {
     }
 
     .link {
+        margin: 1em 0;
+        padding: 0;
+        border: none;
+        background: transparent;
+        font: inherit;
         color: var(--e-color-theme);
         cursor: pointer;
+
+        &:focus-visible {
+            outline: 2px solid var(--e-color-theme);
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
     }
 }
 </style>

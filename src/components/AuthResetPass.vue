@@ -138,6 +138,8 @@ async function onReset() {
                     <InputText
                         :id="fieldId('account')"
                         v-model="resetData.account"
+                        :aria-invalid="Boolean($form.account?.invalid)"
+                        :aria-describedby="fieldId('account') + '-error'"
                         name="account"
                         size="large"
                         class="input-box"
@@ -145,7 +147,7 @@ async function onReset() {
                 </IconField>
                 <label :for="fieldId('account')">用户名 / 学号 / 邮箱</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('account') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.account?.invalid">{{ $form.account.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -159,6 +161,8 @@ async function onReset() {
                         <InputText
                             :id="fieldId('code')"
                             v-model="resetData.code"
+                            :aria-invalid="Boolean($form.code?.invalid)"
+                            :aria-describedby="fieldId('code') + '-error'"
                             name="code"
                             size="large"
                             class="code-input"
@@ -175,7 +179,7 @@ async function onReset() {
                     @click="sendCode"
                 />
             </div>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('code') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.code?.invalid">{{ $form.code.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -188,6 +192,8 @@ async function onReset() {
                     <InputText
                         :id="fieldId('password')"
                         v-model="resetData.password"
+                        :aria-invalid="Boolean($form.password?.invalid)"
+                        :aria-describedby="fieldId('password') + '-error'"
                         name="password"
                         type="password"
                         size="large"
@@ -196,7 +202,7 @@ async function onReset() {
                 </IconField>
                 <label :for="fieldId('password')">新密码</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('password') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.password?.invalid">{{ $form.password.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -209,6 +215,8 @@ async function onReset() {
                     <InputText
                         :id="fieldId('confirmPassword')"
                         v-model="resetData.confirmPassword"
+                        :aria-invalid="Boolean($form.confirmPassword?.invalid)"
+                        :aria-describedby="fieldId('confirmPassword') + '-error'"
                         name="confirmPassword"
                         type="password"
                         size="large"
@@ -217,7 +225,7 @@ async function onReset() {
                 </IconField>
                 <label :for="fieldId('confirmPassword')">确认新密码</label>
             </FloatLabel>
-            <Message severity="error" size="small" variant="simple">
+            <Message :id="fieldId('confirmPassword') + '-error'" severity="error" size="small" variant="simple">
                 <span v-if="$form.confirmPassword?.invalid">{{ $form.confirmPassword.error?.message }}</span
                 >&nbsp;
             </Message>
@@ -226,7 +234,9 @@ async function onReset() {
         <br />
         <Button type="submit" label="重置密码" class="input-box" :loading="isSubmitting" />
 
-        <p class="link" @click="emit('switchMode')">{{ scene === 0 ? '返回登录' : '返回修改密码' }}</p>
+        <button type="button" class="link" @click="emit('switchMode')">
+            {{ scene === 0 ? '返回登录' : '返回修改密码' }}
+        </button>
     </Form>
 </template>
 
@@ -262,8 +272,19 @@ async function onReset() {
     }
 
     .link {
+        margin: 1em 0;
+        padding: 0;
+        border: none;
+        background: transparent;
+        font: inherit;
         color: var(--e-color-theme);
         cursor: pointer;
+
+        &:focus-visible {
+            outline: 2px solid var(--e-color-theme);
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
     }
 }
 </style>
