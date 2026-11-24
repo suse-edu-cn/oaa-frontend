@@ -1,5 +1,5 @@
 // md-editor-v3 全局扩展通用配置
-// 注：katex 字体外置 CDN 中引入
+// 注：katex 样式随 Markdown 模块按需打包到自有 OSS，不阻塞非公告页首屏
 import { config } from 'md-editor-v3'
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
@@ -20,6 +20,7 @@ import yaml from 'highlight.js/lib/languages/yaml'
 import katex from 'katex'
 
 import 'highlight.js/styles/github-dark.css'
+import 'katex/dist/katex.min.css'
 
 // 按需注册常用语言
 hljs.registerLanguage('bash', bash)
