@@ -18,7 +18,10 @@ withDefaults(
     { scene: 0 }
 )
 
-const emit = defineEmits<{ switchMode: [] }>()
+const emit = defineEmits<{
+    switchMode: []
+    success: []
+}>()
 
 const uid = useId()
 const fieldId = (name: string) => `${uid}-${name}`
@@ -57,6 +60,14 @@ const resetResolver = zodResolver(resetSchema)
 // 发送验证码
 const countdown = ref(0)
 let countdownTimer: ReturnType<typeof setInterval> | null = null
+let unmounted = false
+
+function clearCountdownTimer() {
+    if (countdownTimer !== null) {
+        clearInterval(countdownTimer)
+        countdownTimer = null
+    }
+}
 
 const isSending = ref(false)
 
@@ -76,15 +87,16 @@ async function sendCode() {
             account: resetData.value.account,
             scene: 'reset_password',
         })
+        if (unmounted) return
 
         if (resp?.code == 200) {
             setToast('success', '验证码已发送', '请前往账号绑定的邮箱查收')
             countdown.value = 60
+            clearCountdownTimer()
             countdownTimer = setInterval(() => {
                 countdown.value--
-                if (countdown.value <= 0 && countdownTimer) {
-                    clearInterval(countdownTimer)
-                    countdownTimer = null
+                if (countdown.value <= 0) {
+                    clearCountdownTimer()
                 }
             }, 1000)
         } else {
@@ -96,9 +108,8 @@ async function sendCode() {
 }
 
 onUnmounted(() => {
-    if (countdownTimer) {
-        clearInterval(countdownTimer)
-    }
+    unmounted = true
+    clearCountdownTimer()
 })
 
 const isSubmitting = ref(false)
@@ -116,10 +127,11 @@ async function onReset() {
             code: resetData.value.code,
             password: resetData.value.password,
         })
+        if (unmounted) return
 
         if (resp?.code == 200) {
             setToast('success', '重置成功', '请使用新密码登录')
-            emit('switchMode')
+            emit('success')
         } else {
             toastApiError('重置失败', resp)
         }
