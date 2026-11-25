@@ -296,7 +296,14 @@ onMounted(async () => {
         </DataTable>
 
         <!-- 新建 / 编辑周期对话框 -->
-        <Dialog v-model:visible="dialogVisible" modal :header="dialogTitle" :style="{ minWidth: '28rem' }">
+        <Dialog
+            v-model:visible="dialogVisible"
+            modal
+            :closable="!saving"
+            :close-on-escape="!saving"
+            :header="dialogTitle"
+            :style="{ minWidth: '28rem' }"
+        >
             <div class="form-grid">
                 <div class="form-field">
                     <label :for="fieldId('year')">年份</label>
@@ -370,10 +377,10 @@ onMounted(async () => {
                 </div>
             </div>
             <template #footer>
-                <Button label="取消" severity="secondary" text @click="dialogVisible = false" />
+                <Button label="取消" severity="secondary" text :disabled="saving" @click="dialogVisible = false" />
                 <Button
                     :label="dialogMode === 'create' ? '创建' : '保存'"
-                    :disabled="!canSave"
+                    :disabled="!canSave || saving"
                     :loading="saving"
                     @click="onSave"
                 />

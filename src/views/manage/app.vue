@@ -401,6 +401,8 @@ onMounted(loadApps)
         <Dialog
             v-model:visible="dialogVisible"
             modal
+            :closable="!saving"
+            :close-on-escape="!saving"
             :header="dialogTitle"
             :style="{ width: '34rem', maxWidth: 'calc(100vw - 2rem)' }"
         >
@@ -459,10 +461,10 @@ onMounted(loadApps)
                 <ToggleSwitch v-model="formActive" :input-id="fieldId('active')" />
             </div>
             <template #footer>
-                <Button label="取消" severity="secondary" text @click="dialogVisible = false" />
+                <Button label="取消" severity="secondary" text :disabled="saving" @click="dialogVisible = false" />
                 <Button
                     :label="dialogMode === 'create' ? '创建' : '保存'"
-                    :disabled="!canSave"
+                    :disabled="!canSave || saving"
                     :loading="saving"
                     @click="onSave"
                 />

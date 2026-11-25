@@ -143,6 +143,7 @@ function openEdit(item: InterviewStaffItem) {
 const dialogSaving = ref(false)
 
 async function onDialogConfirm() {
+    if (dialogSaving.value || !dialogCanSave.value) return
     if (dialogMode.value === 'create') {
         const termId = dialogFormTermId.value
         const userId = dialogFormUserId.value
@@ -205,7 +206,7 @@ function openDelete(item: InterviewStaffItem) {
 const deleting = ref(false)
 async function onDelete() {
     const target = deleteTarget.value
-    if (!target) return
+    if (!target || deleting.value) return
 
     deleting.value = true
     try {
@@ -331,6 +332,8 @@ onMounted(async () => {
         <Dialog
             v-model:visible="dialogVisible"
             modal
+            :closable="!dialogSaving"
+            :close-on-escape="!dialogSaving"
             :header="dialogMode === 'create' ? '新建面试官' : '更新面试官'"
             :style="{ width: '24rem' }"
         >
@@ -383,8 +386,13 @@ onMounted(async () => {
                 />
             </div>
             <template #footer>
-                <Button label="取消" severity="secondary" @click="dialogVisible = false" />
-                <Button label="保存" :disabled="!dialogCanSave" :loading="dialogSaving" @click="onDialogConfirm" />
+                <Button label="取消" severity="secondary" :disabled="dialogSaving" @click="dialogVisible = false" />
+                <Button
+                    label="保存"
+                    :disabled="!dialogCanSave || dialogSaving"
+                    :loading="dialogSaving"
+                    @click="onDialogConfirm"
+                />
             </template>
         </Dialog>
 

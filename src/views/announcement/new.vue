@@ -30,7 +30,7 @@ const pushConfirmVisible = ref(false)
 const pushConfirmLoading = ref(false)
 
 async function submitAnnouncement(): Promise<{ ok: boolean; id: number | null }> {
-    if (departmentId.value === null) return { ok: false, id: null }
+    if (publishing.value || departmentId.value === null) return { ok: false, id: null }
 
     publishing.value = true
     try {
@@ -50,7 +50,7 @@ async function submitAnnouncement(): Promise<{ ok: boolean; id: number | null }>
 }
 
 async function onPublish() {
-    if (!canPublish.value || departmentId.value === null) return
+    if (publishing.value || pushConfirmLoading.value || !canPublish.value || departmentId.value === null) return
     if (publishNow.value) {
         pushConfirmVisible.value = true
         return
@@ -64,6 +64,7 @@ async function onPublish() {
 
 // 确认后创建并立即推送公开
 async function onPushConfirm() {
+    if (pushConfirmLoading.value || publishing.value) return
     pushConfirmLoading.value = true
     try {
         const { ok, id } = await submitAnnouncement()
@@ -119,11 +120,26 @@ onMounted(() => {
         <MarkdownEditor v-model="content" placeholder="请输入公告内容，支持 Markdown" img-scene="announcement" />
         <div class="form-actions">
             <div class="push-option">
-                <Checkbox v-model="publishNow" input-id="publish-now" binary />
+                <Checkbox
+                    v-model="publishNow"
+                    input-id="publish-now"
+                    binary
+                    :disabled="publishing || pushConfirmLoading"
+                />
                 <label for="publish-now">创建后立即公开发布</label>
             </div>
-            <Button label="取消" severity="secondary" @click="router.back()" />
-            <Button label="发布" :disabled="!canPublish" :loading="publishing" @click="onPublish" />
+            <Button
+                label="取消"
+                severity="secondary"
+                :disabled="publishing || pushConfirmLoading"
+                @click="router.back()"
+            />
+            <Button
+                label="发布"
+                :disabled="!canPublish || publishing || pushConfirmLoading"
+                :loading="publishing"
+                @click="onPublish"
+            />
         </div>
 
         <!-- 立即公开发布二次确认 -->

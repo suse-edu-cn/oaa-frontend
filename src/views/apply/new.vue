@@ -18,17 +18,19 @@ const authStore = useAuthStore()
 const submitting = ref(false)
 
 async function onSubmit(data: ApplicationFormData, termId: number | null) {
-    if (!termId) return
+    if (submitting.value || !termId) return
 
     submitting.value = true
-    const resp = await createApplication({ ...data, term_id: termId })
-    submitting.value = false
-
-    if (resp?.code == 200) {
-        setToast('success', '申请提交成功，请等待审核')
-        router.push('/apply')
-    } else {
-        toastApiError('申请提交失败', resp)
+    try {
+        const resp = await createApplication({ ...data, term_id: termId })
+        if (resp?.code == 200) {
+            setToast('success', '申请提交成功，请等待审核')
+            router.push('/apply')
+        } else {
+            toastApiError('申请提交失败', resp)
+        }
+    } finally {
+        submitting.value = false
     }
 }
 </script>
@@ -45,7 +47,7 @@ async function onSubmit(data: ApplicationFormData, termId: number | null) {
             :submitting="submitting"
             @submit="onSubmit"
         >
-            <Button label="取消" severity="secondary" @click="router.back()" />
+            <Button label="取消" severity="secondary" :disabled="submitting" @click="router.back()" />
         </ApplicationForm>
     </main>
 </template>

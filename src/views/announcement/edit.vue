@@ -64,7 +64,7 @@ const pushConfirmVisible = ref(false)
 const pushConfirmLoading = ref(false)
 
 async function saveAnnouncement(): Promise<boolean> {
-    if (!announcement.value) return false
+    if (saving.value || !announcement.value) return false
 
     saving.value = true
     try {
@@ -84,7 +84,7 @@ async function saveAnnouncement(): Promise<boolean> {
 }
 
 async function onSave() {
-    if (!canSave.value) return
+    if (saving.value || pushConfirmLoading.value || !canSave.value) return
     if (publishNow.value) {
         pushConfirmVisible.value = true
         return
@@ -97,6 +97,7 @@ async function onSave() {
 }
 
 async function onPushConfirm() {
+    if (pushConfirmLoading.value || saving.value) return
     pushConfirmLoading.value = true
     try {
         if (!(await saveAnnouncement())) return
@@ -159,11 +160,26 @@ onBeforeUnmount(() => {
             <MarkdownEditor v-model="content" placeholder="请输入公告内容，支持 Markdown" img-scene="announcement" />
             <div class="form-actions">
                 <div v-if="announcement && !announcement.is_active" class="push-option">
-                    <Checkbox v-model="publishNow" input-id="publish-now" binary />
+                    <Checkbox
+                        v-model="publishNow"
+                        input-id="publish-now"
+                        binary
+                        :disabled="saving || pushConfirmLoading"
+                    />
                     <label for="publish-now">保存后立即公开发布</label>
                 </div>
-                <Button label="取消" severity="secondary" @click="router.back()" />
-                <Button label="保存" :disabled="!canSave" :loading="saving" @click="onSave" />
+                <Button
+                    label="取消"
+                    severity="secondary"
+                    :disabled="saving || pushConfirmLoading"
+                    @click="router.back()"
+                />
+                <Button
+                    label="保存"
+                    :disabled="!canSave || saving || pushConfirmLoading"
+                    :loading="saving"
+                    @click="onSave"
+                />
             </div>
         </template>
 

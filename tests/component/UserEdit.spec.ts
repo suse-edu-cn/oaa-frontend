@@ -107,4 +107,33 @@ describe('views/user/edit 编辑个人资料', () => {
             expect(wrapper.find(`input[id="${id}"]`).exists(), `label for="${id}" 缺少对应 input`).toBe(true)
         }
     })
+
+    it('保存进行中禁止重复提交，并在请求结束后恢复按钮状态', async () => {
+        let resolveUpdate!: (value: { code: number; message: string; data: null }) => void
+        updateMock.mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    resolveUpdate = resolve
+                })
+        )
+
+        const wrapper = await mountView()
+        const form = wrapper.find('form')
+
+        await form.trigger('submit')
+        await form.trigger('submit')
+        expect(updateMock).toHaveBeenCalledTimes(1)
+
+        const saveBtn = wrapper.findAll('button').find((button) => button.text() === '保存修改')!
+        const changePassBtn = wrapper.findAll('button').find((button) => button.text() === '修改密码')!
+        expect(saveBtn.attributes('data-loading')).toBe('true')
+        expect(saveBtn.attributes('disabled')).toBeDefined()
+        expect(changePassBtn.attributes('disabled')).toBeDefined()
+
+        resolveUpdate({ code: 500, message: 'err', data: null })
+        await flushPromises()
+
+        expect(saveBtn.attributes('data-loading')).toBe('false')
+        expect(saveBtn.attributes('disabled')).toBeUndefined()
+    })
 })

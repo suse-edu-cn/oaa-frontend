@@ -186,6 +186,7 @@ const reviewCanSave = computed(() => {
 const reviewSaving = ref(false)
 
 async function onReviewConfirm() {
+    if (reviewSaving.value || !reviewCanSave.value) return
     const app = reviewTarget.value
     const decision = reviewForm.value.decision
     if (!app || !decision) return
@@ -427,7 +428,14 @@ onMounted(async () => {
         <Lightbox v-model="previewVisible" :src="previewUrl" alt="用户头像" />
 
         <!-- 审核申请 -->
-        <Dialog v-model:visible="reviewVisible" modal :header="dialogTitle" :style="{ width: '24rem' }">
+        <Dialog
+            v-model:visible="reviewVisible"
+            modal
+            :closable="!reviewSaving"
+            :close-on-escape="!reviewSaving"
+            :header="dialogTitle"
+            :style="{ width: '24rem' }"
+        >
             <div class="e-dialog-fields">
                 <div>审核结果</div>
                 <Select v-model="reviewForm.decision" :options="decisionOptions" placeholder="请选择审核结果" fluid />
@@ -458,13 +466,25 @@ onMounted(async () => {
                 <Textarea v-model="reviewForm.remark" placeholder="请输入审核备注" fluid rows="3" auto-resize />
             </div>
             <template #footer>
-                <Button label="取消" severity="secondary" @click="reviewVisible = false" />
-                <Button label="提交" :disabled="!reviewCanSave" :loading="reviewSaving" @click="onReviewConfirm" />
+                <Button label="取消" severity="secondary" :disabled="reviewSaving" @click="reviewVisible = false" />
+                <Button
+                    label="提交"
+                    :disabled="!reviewCanSave || reviewSaving"
+                    :loading="reviewSaving"
+                    @click="onReviewConfirm"
+                />
             </template>
         </Dialog>
 
         <!-- 导出申请表 -->
-        <Dialog v-model:visible="exportVisible" modal header="导出申请表" :style="{ width: '34rem' }">
+        <Dialog
+            v-model:visible="exportVisible"
+            modal
+            :closable="!exportSaving"
+            :close-on-escape="!exportSaving"
+            header="导出申请表"
+            :style="{ width: '34rem' }"
+        >
             <div class="e-dialog-fields export-dialog">
                 <label for="export-term">招新/换届周期</label>
                 <Select
@@ -518,10 +538,10 @@ onMounted(async () => {
                     label="重置"
                     severity="secondary"
                     class="export-reset-button"
-                    :disabled="exportFieldsLoading || !exportChecked.some(Boolean)"
+                    :disabled="exportFieldsLoading || exportSaving || !exportChecked.some(Boolean)"
                     @click="resetExportFields"
                 />
-                <Button label="取消" severity="secondary" @click="exportVisible = false" />
+                <Button label="取消" severity="secondary" :disabled="exportSaving" @click="exportVisible = false" />
                 <Button
                     label="导出"
                     icon="pi pi-download"

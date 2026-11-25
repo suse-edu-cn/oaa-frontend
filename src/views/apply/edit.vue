@@ -85,6 +85,7 @@ async function loadApplication(id: number) {
 
 // ================= 提交 =================
 async function onSave(data: ApplicationFormData) {
+    if (submitting.value || deleting.value) return
     // 周期仅展示不可编辑，data 中不含周期
     submitting.value = true
     try {
@@ -104,6 +105,7 @@ async function onSave(data: ApplicationFormData) {
 const deleteVisible = ref(false)
 const deleting = ref(false)
 async function onDelete() {
+    if (deleting.value || submitting.value) return
     deleting.value = true
     try {
         const resp = await deleteApplication(routeId.value)
@@ -155,8 +157,14 @@ onBeforeUnmount(() => {
             :submitting="submitting"
             @submit="onSave"
         >
-            <Button label="取消" severity="secondary" @click="router.back()" />&nbsp;
-            <Button label="删除申请" severity="danger" :loading="deleting" @click="deleteVisible = true" />
+            <Button label="取消" severity="secondary" :disabled="submitting || deleting" @click="router.back()" />&nbsp;
+            <Button
+                label="删除申请"
+                severity="danger"
+                :disabled="submitting || deleting"
+                :loading="deleting"
+                @click="deleteVisible = true"
+            />
         </ApplicationForm>
 
         <!-- 删除申请确认 -->

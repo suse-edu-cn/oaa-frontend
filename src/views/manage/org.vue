@@ -241,7 +241,14 @@ onMounted(async () => {
         </DataTable>
 
         <!-- 部门新建 / 更新 -->
-        <Dialog v-model:visible="deptDialogVisible" modal :header="deptDialogTitle" :style="{ width: '24rem' }">
+        <Dialog
+            v-model:visible="deptDialogVisible"
+            modal
+            :closable="!deptSaving"
+            :close-on-escape="!deptSaving"
+            :header="deptDialogTitle"
+            :style="{ width: '24rem' }"
+        >
             <div class="e-dialog-fields">
                 <div>名称</div>
                 <InputText
@@ -261,8 +268,19 @@ onMounted(async () => {
                 </template>
             </div>
             <template #footer>
-                <Button label="取消" severity="secondary" text @click="deptDialogVisible = false" />
-                <Button label="保存" :disabled="!deptCanSave" :loading="deptSaving" @click="onDeptConfirm" />
+                <Button
+                    label="取消"
+                    severity="secondary"
+                    text
+                    :disabled="deptSaving"
+                    @click="deptDialogVisible = false"
+                />
+                <Button
+                    label="保存"
+                    :disabled="!deptCanSave || deptSaving"
+                    :loading="deptSaving"
+                    @click="onDeptConfirm"
+                />
             </template>
         </Dialog>
 
@@ -272,7 +290,14 @@ onMounted(async () => {
         </ConfirmDialog>
 
         <!-- 职位新建 / 更新 -->
-        <Dialog v-model:visible="roleDialogVisible" modal :header="roleDialogTitle" :style="{ width: '24rem' }">
+        <Dialog
+            v-model:visible="roleDialogVisible"
+            modal
+            :closable="!roleSaving"
+            :close-on-escape="!roleSaving"
+            :header="roleDialogTitle"
+            :style="{ width: '24rem' }"
+        >
             <div class="e-dialog-fields">
                 <div>名称</div>
                 <InputText
@@ -301,8 +326,19 @@ onMounted(async () => {
                 </template>
             </div>
             <template #footer>
-                <Button label="取消" severity="secondary" text @click="roleDialogVisible = false" />
-                <Button label="保存" :disabled="!roleCanSave" :loading="roleSaving" @click="onRoleConfirm" />
+                <Button
+                    label="取消"
+                    severity="secondary"
+                    text
+                    :disabled="roleSaving"
+                    @click="roleDialogVisible = false"
+                />
+                <Button
+                    label="保存"
+                    :disabled="!roleCanSave || roleSaving"
+                    :loading="roleSaving"
+                    @click="onRoleConfirm"
+                />
             </template>
         </Dialog>
 

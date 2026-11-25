@@ -38,8 +38,10 @@ const errors = ref<Record<string, string>>({})
 const showChangePass = ref(false)
 // 用户信息就绪前不渲染表单，避免空白表单被回填覆盖
 const loading = ref(true)
+const saving = ref(false)
 
 async function onUpdateData() {
+    if (saving.value) return
     // 校验与提交共用同一份 trim 后的值
     const values = {
         username: updateData.value.username.trim(),
@@ -60,13 +62,18 @@ async function onUpdateData() {
     }
     errors.value = {}
 
-    const resp = await updateCurrentUser(values)
-    if (resp?.code == 200) {
-        setToast('success', '修改成功', '个人信息已更新！')
-        await initAuthStore()
-        router.push('/user')
-    } else {
-        toastApiError('修改失败', resp)
+    saving.value = true
+    try {
+        const resp = await updateCurrentUser(values)
+        if (resp?.code == 200) {
+            setToast('success', '修改成功', '个人信息已更新！')
+            await initAuthStore()
+            router.push('/user')
+        } else {
+            toastApiError('修改失败', resp)
+        }
+    } finally {
+        saving.value = false
     }
 }
 
@@ -223,12 +230,13 @@ onMounted(async () => {
                 </div>
 
                 <div class="button-group">
-                    <Button type="submit" label="保存修改" icon="pi pi-save" />
+                    <Button type="submit" label="保存修改" icon="pi pi-save" :loading="saving" :disabled="saving" />
                     <Button
                         type="button"
                         label="修改密码"
                         icon="pi pi-lock"
                         severity="secondary"
+                        :disabled="saving"
                         @click="showChangePass = true"
                     />
                 </div>

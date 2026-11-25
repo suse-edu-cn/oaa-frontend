@@ -82,7 +82,7 @@ function openDelete(a: AnnouncementItem) {
 // 删除公告
 async function onDelete() {
     const id = deleteTarget.value?.announcement_id
-    if (!id) return
+    if (!id || deleting.value) return
 
     deleting.value = true
     try {
