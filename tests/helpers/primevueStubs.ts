@@ -180,6 +180,7 @@ export const DialogStub = defineComponent({
         header: String,
         modal: Boolean,
         closable: { type: Boolean, default: true },
+        closeOnEscape: { type: Boolean, default: true },
     },
     emits: ['update:visible'],
     setup(props, { slots }) {

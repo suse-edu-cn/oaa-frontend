@@ -5,7 +5,7 @@ import { Button, Checkbox, Dialog } from 'primevue'
 
 const visible = defineModel<boolean>({ default: false })
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
         /** 确认操作进行中 */
         loading?: boolean
@@ -23,6 +23,16 @@ const emit = defineEmits<{ confirm: [] }>()
 const ackId = useId()
 const acknowledged = ref(false)
 
+function onCancel() {
+    if (props.loading) return
+    visible.value = false
+}
+
+function onConfirm() {
+    if (props.loading || !acknowledged.value) return
+    emit('confirm')
+}
+
 // 每次打开时重置勾选状态
 watch(visible, (value) => {
     if (value) acknowledged.value = false
@@ -30,20 +40,27 @@ watch(visible, (value) => {
 </script>
 
 <template>
-    <Dialog v-model:visible="visible" modal :header="'确认操作'" :style="{ width: '26rem' }">
+    <Dialog
+        v-model:visible="visible"
+        modal
+        :closable="!loading"
+        :close-on-escape="!loading"
+        :header="'确认操作'"
+        :style="{ width: '26rem' }"
+    >
         <slot />
         <div :style="{ margin: '1rem 0' }">
-            <Checkbox v-model="acknowledged" :input-id="ackId" binary />&nbsp;
+            <Checkbox v-model="acknowledged" :input-id="ackId" binary :disabled="loading" />&nbsp;
             <label :for="ackId">我已知晓该操作不可恢复</label>
         </div>
         <template #footer>
-            <Button label="取消" severity="secondary" text @click="visible = false" />
+            <Button label="取消" severity="secondary" text :disabled="loading" @click="onCancel" />
             <Button
                 label="确认"
                 :severity="confirmButton"
-                :disabled="!acknowledged"
+                :disabled="!acknowledged || loading"
                 :loading="loading"
-                @click="emit('confirm')"
+                @click="onConfirm"
             />
         </template>
     </Dialog>

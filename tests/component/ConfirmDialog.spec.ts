@@ -9,8 +9,12 @@ function mountDialog(props: { modelValue?: boolean; loading?: boolean } = {}) {
     })
 }
 
+function findButton(wrapper: ReturnType<typeof mountDialog>, label: string) {
+    return wrapper.findAll('button').find((button) => button.text() === label)!
+}
+
 function findConfirmButton(wrapper: ReturnType<typeof mountDialog>) {
-    return wrapper.findAll('button').find((button) => button.text() === '确认')!
+    return findButton(wrapper, '确认')
 }
 
 describe('components/ConfirmDialog', () => {
@@ -45,9 +49,27 @@ describe('components/ConfirmDialog', () => {
         expect(findConfirmButton(wrapper).attributes('disabled')).toBeDefined()
     })
 
-    it('loading 时按钮处于加载状态', () => {
-        const wrapper = mountDialog({ loading: true })
+    it('loading 时锁定关闭、取消、勾选框与确认提交', async () => {
+        const wrapper = mountDialog({ loading: false })
+        await wrapper.find('input[type="checkbox"]').setValue(true)
+        await wrapper.setProps({ loading: true })
 
-        expect(findConfirmButton(wrapper).attributes('data-loading')).toBe('true')
+        const dialog = wrapper.findComponent({ name: 'Dialog' })
+        expect(dialog.props('closable')).toBe(false)
+        expect(dialog.props('closeOnEscape')).toBe(false)
+
+        const checkbox = wrapper.find('input[type="checkbox"]')
+        expect(checkbox.attributes('disabled')).toBeDefined()
+
+        const cancel = findButton(wrapper, '取消')
+        expect(cancel.attributes('disabled')).toBeDefined()
+        await cancel.trigger('click')
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+
+        const confirm = findConfirmButton(wrapper)
+        expect(confirm.attributes('data-loading')).toBe('true')
+        expect(confirm.attributes('disabled')).toBeDefined()
+        await confirm.trigger('click')
+        expect(wrapper.emitted('confirm')).toBeUndefined()
     })
 })
