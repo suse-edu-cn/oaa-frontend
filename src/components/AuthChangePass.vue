@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { onUnmounted, ref, useId } from 'vue'
 import { z } from 'zod'
 import { Button, FloatLabel, IconField, InputIcon, InputText, Message } from 'primevue'
 import { Form } from '@primevue/forms'
@@ -10,7 +10,7 @@ import AuthResetPass from '@/components/AuthResetPass.vue'
 import { toastApiError } from '@/utils/apiError'
 import setToast from '@/utils/setToast'
 
-const emit = defineEmits<{ switchMode: [] }>()
+const emit = defineEmits<{ success: [] }>()
 
 const uid = useId()
 const fieldId = (name: string) => `${uid}-${name}`
@@ -47,6 +47,16 @@ const changeSchema = z
 const changeResolver = zodResolver(changeSchema)
 
 const isSubmitting = ref(false)
+let unmounted = false
+
+onUnmounted(() => {
+    unmounted = true
+})
+
+function onResetSuccess() {
+    mode.value = 'change'
+    emit('success')
+}
 
 async function onChangePass() {
     if (isSubmitting.value) return
@@ -60,10 +70,11 @@ async function onChangePass() {
             old_password: changeData.value.oldPassword,
             new_password: changeData.value.newPassword,
         })
+        if (unmounted) return
 
         if (resp?.code == 200) {
             setToast('success', '密码修改成功', '请使用新密码重新登录')
-            emit('switchMode')
+            emit('success')
         } else {
             toastApiError('修改失败', resp)
         }
@@ -75,7 +86,7 @@ async function onChangePass() {
 
 <template>
     <!-- 忘记原密码时切换到重置流程 -->
-    <AuthResetPass v-if="mode === 'reset'" :scene="1" @switch-mode="mode = 'change'" />
+    <AuthResetPass v-if="mode === 'reset'" :scene="1" @switch-mode="mode = 'change'" @success="onResetSuccess" />
 
     <Form
         v-else

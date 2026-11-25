@@ -238,7 +238,7 @@ onMounted(async () => {
         <!-- 修改密码 -->
         <Dialog v-model:visible="showChangePass" header="修改密码" modal class="reset-dialog">
             <br />
-            <AuthChangePass @switch-mode="showChangePass = false" />
+            <AuthChangePass @success="showChangePass = false" />
         </Dialog>
     </main>
 </template>
