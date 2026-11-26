@@ -1,6 +1,6 @@
 <!-- 面试官管理页 /apply/interview/staff -->
 <script lang="ts" setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AutoComplete, Button, Column, DataTable, Dialog, Paginator, Select, Textarea } from 'primevue'
 
 import {
@@ -25,6 +25,7 @@ const termStore = useTermStore()
 
 const staff = ref<InterviewStaffItem[]>([])
 const staffLoading = ref(true)
+const loadFailed = ref(false)
 let staffRequests = 0
 
 // ================= 活动周期 =================
@@ -35,16 +36,24 @@ const tableLoading = computed(() => termsLoading.value || staffLoading.value)
 
 // 加载当前周期的面试官列表
 async function loadStaff() {
-    if (!filterTermId.value) return
-
     const seq = ++staffRequests
+    if (!filterTermId.value) {
+        staff.value = []
+        loadFailed.value = false
+        staffLoading.value = false
+        return
+    }
+
     staffLoading.value = true
+    loadFailed.value = false
     try {
         const resp = await getInterviewStaffList({ term_id: filterTermId.value })
         if (seq !== staffRequests) return
         if (resp?.code == 200) {
             staff.value = resp.data ?? []
         } else {
+            staff.value = []
+            loadFailed.value = true
             toastApiError('获取面试官列表失败', resp)
         }
     } finally {
@@ -89,8 +98,10 @@ async function loadUsers() {
         )
         if (seq !== userRequests) return
         if (resp?.code == 200) {
-            users.value = resp.data.list
+            users.value = resp.data?.list ?? []
         } else {
+            users.value = []
+            userSuggestions.value = []
             toastApiError('获取人员列表失败', resp)
         }
     } finally {
@@ -235,6 +246,10 @@ onMounted(async () => {
     // 没有可选周期时不会触发面试官列表请求，直接结束加载
     if (!filterTermId.value) staffLoading.value = false
 })
+onBeforeUnmount(() => {
+    staffRequests++
+    userRequests++
+})
 </script>
 
 <template>
@@ -271,7 +286,11 @@ onMounted(async () => {
                         <Button icon="pi pi-trash" label="删除" severity="danger" text @click="openDelete(s)" />
                     </div>
                 </div>
-                <div v-if="!staff.length" class="e-table-empty">暂无面试官数据</div>
+                <div v-if="loadFailed" class="e-table-empty">
+                    <p>面试官列表加载失败，请稍后重试</p>
+                    <Button label="重新加载" severity="secondary" size="small" @click="loadStaff" />
+                </div>
+                <div v-else-if="!staff.length" class="e-table-empty">暂无面试官数据</div>
             </template>
             <Paginator
                 v-if="staff.length > mobileRows"
@@ -302,7 +321,13 @@ onMounted(async () => {
                 </div>
             </template>
             <template #empty>
-                <div v-if="!tableLoading" class="e-table-empty">暂无面试官数据</div>
+                <div v-if="!tableLoading" class="e-table-empty">
+                    <template v-if="loadFailed">
+                        <p>面试官列表加载失败，请稍后重试</p>
+                        <Button label="重新加载" severity="secondary" size="small" @click="loadStaff" />
+                    </template>
+                    <template v-else>暂无面试官数据</template>
+                </div>
             </template>
             <Column field="id" header="序号" />
             <Column field="name" header="姓名" />

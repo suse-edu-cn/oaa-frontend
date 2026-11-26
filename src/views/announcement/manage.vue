@@ -1,6 +1,6 @@
 <!-- 公告列表 /announcement/list -->
 <script lang="ts" setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { Button, DataView, Select, Skeleton, Tab, TabList, Tabs, Tag } from 'primevue'
@@ -27,6 +27,7 @@ const deptName = ref<string | null>(null)
 const announcements = ref<AnnouncementItem[]>([])
 // 初次进入或切换 Tab 时显示骨架屏
 const loading = ref(true)
+const loadFailed = ref(false)
 // 请求序号，快速切换 Tab 时丢弃旧响应
 let listRequests = 0
 
@@ -40,6 +41,7 @@ const tabStatusMap: Record<string, string | undefined> = {
 async function loadAnnouncements() {
     const seq = ++listRequests
     loading.value = true
+    loadFailed.value = false
     // 无管理权限时固定为已发布，忽略可能残留的 Tab 状态
     const status = canManage.value ? tabStatusMap[activeTab.value] : 'active'
     const params: AnnouncementListParams = {}
@@ -52,6 +54,8 @@ async function loadAnnouncements() {
             const list = resp.data ?? []
             announcements.value = canManage.value ? list : list.filter((a) => a.is_active)
         } else {
+            announcements.value = []
+            loadFailed.value = true
             toastApiError('获取公告列表失败', resp)
         }
     } finally {
@@ -106,6 +110,10 @@ onMounted(() => {
     if (!authStore.isReady) initAuthStore()
     loadAnnouncements()
 })
+
+onBeforeUnmount(() => {
+    listRequests++
+})
 </script>
 
 <template>
@@ -155,6 +163,11 @@ onMounted(() => {
                 <Skeleton class="s-title" :width="`${40 + (i % 3) * 8}%`" height="25px" />
                 <Skeleton :width="i % 2 ? '55%' : '68%'" height="20px" />
             </div>
+        </div>
+        <div v-else-if="loadFailed" class="e-empty">
+            <i class="pi pi-times-circle icon"></i>
+            <p>公告列表加载失败，请稍后重试</p>
+            <Button label="重新加载" severity="secondary" size="small" @click="loadAnnouncements" />
         </div>
         <DataView v-else :value="filteredAnnouncements" paginator :rows="10">
             <template #empty>

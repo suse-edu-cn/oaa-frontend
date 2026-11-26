@@ -60,6 +60,7 @@ type TabValue = (typeof tabs)[number]['value']
 
 const activeTab = ref<TabValue>('all')
 const lists = ref<Record<TabValue, ApplicationItem[]>>({ all: [], unreviewed: [], reviewed: [] })
+const loadFailed = ref<Record<TabValue, boolean>>({ all: false, unreviewed: false, reviewed: false })
 const loading = ref(true)
 // 请求序号，快速切换过滤项时丢弃旧响应
 let listRequests = 0
@@ -84,21 +85,35 @@ watch(searchInput, (value) => {
 
 onBeforeUnmount(() => {
     if (searchTimer) clearTimeout(searchTimer)
+    listRequests++
+    resultRoleRequests++
 })
 
 function applyList(target: TabValue, resp: ApiResult<ApplicationItem[]> | undefined) {
-    if (resp?.code == 200) lists.value[target] = resp.data ?? []
+    if (resp?.code == 200) {
+        lists.value[target] = resp.data ?? []
+        loadFailed.value[target] = false
+    } else {
+        lists.value[target] = []
+        loadFailed.value[target] = true
+    }
 }
 
 async function loadApplications() {
-    if (!termId.value) return
+    const seq = ++listRequests
+    if (!termId.value) {
+        lists.value = { all: [], unreviewed: [], reviewed: [] }
+        loadFailed.value = { all: false, unreviewed: false, reviewed: false }
+        loading.value = false
+        return
+    }
 
     const params: ApplicationListParams = { term_id: termId.value }
     if (deptId.value) params.department_id = deptId.value
     if (searchName.value) params.name = searchName.value
 
-    const seq = ++listRequests
     loading.value = true
+    loadFailed.value = { all: false, unreviewed: false, reviewed: false }
     try {
         const [all, unreviewed, reviewed] = await Promise.all([
             getApplicationList(params),
@@ -144,6 +159,7 @@ async function loadResultRoles(departmentId: number) {
         if (resp?.code == 200) {
             resultRoles.value = resp.data ?? []
         } else {
+            resultRoles.value = []
             toastApiError('获取职位列表失败', resp)
         }
     } finally {
@@ -153,8 +169,13 @@ async function loadResultRoles(departmentId: number) {
 
 function onResultDeptChange() {
     reviewForm.value.roleId = null
-    if (reviewForm.value.deptId) loadResultRoles(reviewForm.value.deptId)
-    else resultRoles.value = []
+    resultRoles.value = []
+    if (reviewForm.value.deptId) {
+        loadResultRoles(reviewForm.value.deptId)
+    } else {
+        resultRoleRequests++
+        rolesLoading.value = false
+    }
 }
 
 function isReviewed(a: ApplicationItem) {
@@ -171,8 +192,13 @@ function openReview(a: ApplicationItem) {
         remark: a.decision_remark || '',
     }
     resultRoles.value = []
-    // 预填了部门时拉取对应职位
-    if (reviewForm.value.deptId) loadResultRoles(reviewForm.value.deptId)
+    // 预填了部门时拉取对应职位，否则作废在途请求避免覆盖
+    if (reviewForm.value.deptId) {
+        loadResultRoles(reviewForm.value.deptId)
+    } else {
+        resultRoleRequests++
+        rolesLoading.value = false
+    }
     reviewVisible.value = true
 }
 
@@ -406,6 +432,12 @@ onMounted(async () => {
                     />
                 </div>
             </div>
+        </div>
+
+        <div v-else-if="loadFailed[activeTab]" class="e-empty">
+            <i class="pi pi-times-circle icon"></i>
+            <p>申请列表加载失败，请稍后重试</p>
+            <Button label="重新加载" severity="secondary" size="small" @click="loadApplications" />
         </div>
 
         <div v-else-if="!lists[activeTab].length" class="e-empty">
