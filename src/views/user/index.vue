@@ -37,15 +37,24 @@ function onAvatarError() {
 const announcements = ref<AnnouncementItem[]>([])
 const visibleAnnouncements = computed(() => announcements.value.slice(0, 10))
 const loading = ref(true)
+const announcementsFailed = ref(false)
+const userLoadFailed = ref(false)
 
 async function loadAnnouncements() {
-    const resp = await getAnnouncementList({ status: 'active' })
-    if (resp?.code == 200) {
-        announcements.value = resp.data ?? []
-    } else {
-        toastApiError('获取公告失败', resp)
+    loading.value = true
+    announcementsFailed.value = false
+    try {
+        const resp = await getAnnouncementList({ status: 'active' })
+        if (resp?.code == 200) {
+            announcements.value = resp.data ?? []
+        } else {
+            announcements.value = []
+            announcementsFailed.value = true
+            toastApiError('获取公告失败', resp)
+        }
+    } finally {
+        loading.value = false
     }
-    loading.value = false
 }
 
 function formatPublishedAt(a: AnnouncementItem): string {
@@ -53,19 +62,28 @@ function formatPublishedAt(a: AnnouncementItem): string {
     return `创建于 ${fromIso(a.created_at) || '—'}`
 }
 
-onMounted(async () => {
-    if (!authStore.isReady) {
+async function loadUserInfo() {
+    userLoadFailed.value = false
+    if (!authStore.isReady || (authStore.hasSession && !authStore.userInfo)) {
         await initAuthStore()
     }
 
-    if (!authStore.isAuthed) {
+    if (!authStore.hasSession) {
         setToast('error', '获取用户信息失败', '当前尚未登录！')
         router.push({ path: '/auth', query: { redirect: route.fullPath } })
         return
     }
 
-    loadAnnouncements()
-})
+    if (!authStore.userInfo) {
+        userLoadFailed.value = true
+        loading.value = false
+        return
+    }
+
+    void loadAnnouncements()
+}
+
+onMounted(loadUserInfo)
 </script>
 
 <template>
@@ -92,6 +110,17 @@ onMounted(async () => {
                 <router-link to="/user/edit">
                     <Button label="编辑个人信息" icon="pi pi-pencil" severity="secondary" />
                 </router-link>
+            </div>
+        </div>
+    </div>
+    <!-- 会话存在但用户信息拉取失败时提供重试，不误踢回登录页 -->
+    <div class="e-banner" style="background-color: var(--e-accent-soft)" v-else-if="userLoadFailed">
+        <div class="info">
+            <div class="title">用户信息加载失败</div>
+            <div class="subtitle">
+                <span>请检查网络或稍后重试</span>
+                <span class="grow"></span>
+                <Button label="重新加载" icon="pi pi-refresh" severity="secondary" @click="loadUserInfo" />
             </div>
         </div>
     </div>
@@ -136,6 +165,11 @@ onMounted(async () => {
                 </div>
                 <div class="date">{{ formatPublishedAt(a) }}</div>
             </router-link>
+        </div>
+
+        <div v-else-if="announcementsFailed" class="e-table-empty">
+            <p>公告加载失败，请稍后重试</p>
+            <Button label="重新加载" severity="secondary" size="small" @click="loadAnnouncements" />
         </div>
 
         <div v-else class="e-table-empty">暂无公告，享受美好的一天吧^^</div>

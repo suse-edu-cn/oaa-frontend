@@ -38,6 +38,7 @@ const errors = ref<Record<string, string>>({})
 const showChangePass = ref(false)
 // 用户信息就绪前不渲染表单，避免空白表单被回填覆盖
 const loading = ref(true)
+const userLoadFailed = ref(false)
 const saving = ref(false)
 
 async function onUpdateData() {
@@ -101,21 +102,30 @@ function onAvatarUploaded() {
     setToast('success', '头像更新成功', '')
 }
 
-onMounted(async () => {
+async function loadUserInfo() {
+    loading.value = true
+    userLoadFailed.value = false
     try {
-        // 如果因刷新等原因导致 authStore 未初始化，则先 init
-        if (!authStore.isReady) {
+        // 未初始化，或持有效会话但上次拉取时网络错误/5xx
+        if (!authStore.isReady || (authStore.hasSession && !authStore.userInfo)) {
             await initAuthStore()
         }
 
-        if (!authStore.isAuthed) {
+        if (!authStore.hasSession) {
             setToast('error', '获取用户信息失败', '当前尚未登录！')
             router.push({ path: '/auth', query: { redirect: route.fullPath } })
+            return
+        }
+
+        if (!authStore.userInfo) {
+            userLoadFailed.value = true
         }
     } finally {
         loading.value = false
     }
-})
+}
+
+onMounted(loadUserInfo)
 </script>
 
 <template>
@@ -138,6 +148,13 @@ onMounted(async () => {
                     <Skeleton width="8rem" height="38px" />
                 </div>
             </div>
+        </div>
+
+        <!-- 会话存在但用户信息加载失败 -->
+        <div v-else-if="userLoadFailed" class="e-empty">
+            <i class="pi pi-times-circle icon"></i>
+            <p>获取用户信息失败，请稍后重试</p>
+            <Button label="重新加载" severity="secondary" size="small" @click="loadUserInfo" />
         </div>
 
         <Form v-else @submit="onUpdateData">

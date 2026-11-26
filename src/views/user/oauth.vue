@@ -118,19 +118,32 @@ watch(clientId, () => {
     void loadClient()
 })
 
-onMounted(async () => {
-    if (!authStore.isReady) {
+async function ensureAuthAndLoad() {
+    errorMessage.value = ''
+    loading.value = true
+    if (!authStore.isReady || (authStore.hasSession && !authStore.userInfo)) {
         await initAuthStore()
     }
     if (unmounted) return
-    if (!authStore.isAuthed) {
+    if (!authStore.hasSession) {
         setToast('error', '未登录', '请先登录后再授权第三方应用')
         router.push({ path: '/auth', query: { redirect: route.fullPath } })
         return
     }
+    if (!authStore.userInfo) {
+        loading.value = false
+        errorMessage.value = '获取当前登录账号信息失败，请稍后重试'
+        return
+    }
     authVerified.value = true
     await loadClient()
-})
+}
+
+function retry() {
+    void (authVerified.value ? loadClient() : ensureAuthAndLoad())
+}
+
+onMounted(ensureAuthAndLoad)
 
 onBeforeUnmount(() => {
     unmounted = true
@@ -150,7 +163,7 @@ onBeforeUnmount(() => {
                 <p class="message">{{ errorMessage }}</p>
                 <div class="actions error">
                     <Button label="返回上一页" severity="secondary" @click="goBack" />
-                    <Button v-if="clientId" label="重试" icon="pi pi-refresh" @click="loadClient" />
+                    <Button v-if="!authVerified || clientId" label="重试" icon="pi pi-refresh" @click="retry" />
                 </div>
             </div>
 
