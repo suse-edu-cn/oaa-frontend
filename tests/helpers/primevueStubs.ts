@@ -47,6 +47,7 @@ export const SelectStub = defineComponent({
         placeholder: String,
         inputId: String,
         disabled: Boolean,
+        showClear: Boolean,
         pt: Object,
     },
     emits: ['update:modelValue', 'change'],

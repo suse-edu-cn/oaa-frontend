@@ -80,7 +80,9 @@ const users = ref<UserInfo[]>([])
 const usersLoading = ref(false)
 let userRequests = 0
 // 展示学号避免重名
-const userOptions = computed(() => users.value.map((u) => ({ id: u.user_id, label: `${u.name} (${u.student_id})` })))
+const userOptions = computed(() =>
+    users.value.map((u) => ({ id: u.user_id, label: `${u.name ?? ''} (${u.student_id ?? ''})` }))
+)
 // AutoComplete 的候选人员
 const userSuggestions = ref<{ id: number; label: string }[]>([])
 function onUserComplete(event: AutoCompleteCompleteEvent) {
@@ -163,7 +165,7 @@ async function onDialogConfirm() {
         if (!user) return
 
         // 简介留空时默认用部门 + 职位
-        const remark = dialogFormRemark.value.trim() || user.department + user.role
+        const remark = dialogFormRemark.value.trim() || `${user.department ?? ''}${user.role ?? ''}`
 
         dialogSaving.value = true
         try {
@@ -380,6 +382,7 @@ onBeforeUnmount(() => {
                         option-label="name"
                         option-value="id"
                         placeholder="请选择部门"
+                        show-clear
                         fluid
                         @update:model-value="onDialogDeptChange"
                     />
