@@ -402,4 +402,76 @@ describe('components/ApplicationForm', () => {
         expect(avatarDescribedBy).toBeTruthy()
         expect(wrapper.find(`[id="${avatarDescribedBy}"]`).text()).toContain('请上传头像')
     })
+
+    it('部门快速切换 A → B → A 时丢弃过期 A1 响应，不提前解除禁用或覆盖新结果', async () => {
+        const wrapper = await mountForm()
+        const reqA1 = deferred<unknown>()
+        const reqB = deferred<unknown>()
+        const reqA2 = deferred<unknown>()
+        rolesMock
+            .mockReturnValueOnce(reqA1.promise as never)
+            .mockReturnValueOnce(reqB.promise as never)
+            .mockReturnValueOnce(reqA2.promise as never)
+
+        const deptSelect = findDeptSelects(wrapper)[0]!
+        deptSelect.vm.$emit('update:modelValue', 1)
+        deptSelect.vm.$emit('change')
+        deptSelect.vm.$emit('update:modelValue', 2)
+        deptSelect.vm.$emit('change')
+        deptSelect.vm.$emit('update:modelValue', 1)
+        deptSelect.vm.$emit('change')
+        await flushPromises()
+
+        // 旧请求 A1 先返回：不能提前解除禁用，也不能写入旧数据
+        reqA1.resolve({ code: 200, message: 'ok', data: [makeRole({ id: 99, name: '旧职位' })] })
+        await flushPromises()
+        expect(findRoleSelects(wrapper)[0]!.attributes('disabled')).toBeDefined()
+        expect(findRoleSelects(wrapper)[0]!.props('options')).toEqual([])
+
+        // 最新请求 A2 返回：解除禁用并展示最新职位
+        reqA2.resolve({ code: 200, message: 'ok', data: [makeRole({ id: 88, name: '新职位' })] })
+        await flushPromises()
+        expect(findRoleSelects(wrapper)[0]!.attributes('disabled')).toBeUndefined()
+        expect(findRoleSelects(wrapper)[0]!.props('options')).toMatchObject([{ id: 88, name: '新职位' }])
+
+        reqB.resolve({ code: 200, message: 'ok', data: [makeRole({ id: 77, name: 'B职位' })] })
+        await flushPromises()
+        expect(findRoleSelects(wrapper)[0]!.props('options')).toMatchObject([{ id: 88, name: '新职位' }])
+    })
+
+    it('部门无开放职位返回空数组时保持空列表，不误回退全量职位', async () => {
+        const wrapper = await mountForm()
+        rolesMock.mockResolvedValueOnce({ code: 200, message: 'ok', data: [] })
+
+        const deptSelect = findDeptSelects(wrapper)[0]!
+        deptSelect.vm.$emit('update:modelValue', 2)
+        deptSelect.vm.$emit('change')
+        await flushPromises()
+
+        expect(findRoleSelects(wrapper)[0]!.props('options')).toEqual([])
+    })
+
+    it('编辑态清空已有出生日期时立即标记已交互并提示错误', async () => {
+        const wrapper = await mountForm(makeInitial({ birth_date: '2006-01-05' }))
+        expect(wrapper.text()).not.toContain('请选择出生日期')
+
+        const picker = wrapper.findComponent(DatePickerStub)
+        picker.vm.$emit('update:modelValue', null)
+        await flushPromises()
+
+        expect(wrapper.text()).toContain('请选择出生日期')
+    })
+
+    it('maxDate 复用同一常量实例，且照片上传框使用响应式 CSS 变量尺寸', async () => {
+        const wrapper = await mountForm()
+        const picker = wrapper.findComponent(DatePickerStub)
+        const firstMaxDate = picker.props('maxDate')
+
+        await wrapper.find('input[placeholder="请输入学院"]').setValue('人工智能学院')
+        expect(picker.props('maxDate')).toBe(firstMaxDate)
+
+        const uploader = wrapper.get('[aria-label="上传本人真实照片"]')
+        expect(uploader.attributes('style')).toContain('var(--photo-width, 160px)')
+        expect(uploader.attributes('style')).toContain('var(--photo-height, 180px)')
+    })
 })

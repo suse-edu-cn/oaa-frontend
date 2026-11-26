@@ -1,6 +1,6 @@
 <!-- 申请表单：创建（/apply/new）与编辑（/apply/edit/:id）共用 -->
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, reactive, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 
 import { Button, Checkbox, DatePicker, InputText, Message, Select, Skeleton, Textarea, ToggleSwitch } from 'primevue'
 
@@ -80,37 +80,40 @@ function onAvatarUploaded() {
 }
 
 // ================= 志愿 =================
-// 各志愿部门下可供申请的职位，空数组表示未按部门过滤，回退到全量职位列表
-const firstRoles = ref<RoleItem[]>([])
-const secondRoles = ref<RoleItem[]>([])
+// 各志愿过滤后的可选项：null 表示未过滤（回退到全量列表），[] 表示当前条件下无可选条目
+const firstRoles = ref<RoleItem[] | null>(null)
+const secondRoles = ref<RoleItem[] | null>(null)
+const firstDepts = ref<DepartmentItem[] | null>(null)
+const secondDepts = ref<DepartmentItem[] | null>(null)
 // 选项请求进行中时禁用对应下拉
 const firstRolesLoading = ref(false)
 const secondRolesLoading = ref(false)
 const firstDeptsLoading = ref(false)
 const secondDeptsLoading = ref(false)
+// 递增序号，防止快速切换 A -> B -> A 时旧请求覆盖新结果或提前解除禁用
+let firstRoleSeq = 0
+let secondRoleSeq = 0
+let firstDeptSeq = 0
+let secondDeptSeq = 0
 
 // 获取部门下可供申请的职位
 // 返回 null 表示请求失败，避免把失败当成空列表处理
 async function fetchRoles(departmentId: number | null): Promise<RoleItem[] | null> {
-    if (!departmentId) return []
+    if (!departmentId) return null
     const resp = await getRolesByDepartment(departmentId)
     if (resp?.code == 200) return resp.data ?? []
     toastApiError('获取职位列表失败', resp)
     return null
 }
 
-// 各志愿职位可供申请的部门，空数组表示未按职位过滤，回退到全量部门列表
-const firstDepts = ref<DepartmentItem[]>([])
-const secondDepts = ref<DepartmentItem[]>([])
-const firstDeptOptions = computed(() => (firstDepts.value.length ? firstDepts.value : orgStore.departments))
-const secondDeptOptions = computed(() => (secondDepts.value.length ? secondDepts.value : orgStore.departments))
-// 各志愿部门下可供申请的职位
-const firstRoleOptions = computed(() => (firstRoles.value.length ? firstRoles.value : orgStore.roles))
-const secondRoleOptions = computed(() => (secondRoles.value.length ? secondRoles.value : orgStore.roles))
+const firstDeptOptions = computed(() => firstDepts.value ?? orgStore.departments)
+const secondDeptOptions = computed(() => secondDepts.value ?? orgStore.departments)
+const firstRoleOptions = computed(() => firstRoles.value ?? orgStore.roles)
+const secondRoleOptions = computed(() => secondRoles.value ?? orgStore.roles)
 
 // 获取职位可供申请的部门，null 语义同上
 async function fetchDepts(roleId: number | null): Promise<DepartmentItem[] | null> {
-    if (!roleId) return []
+    if (!roleId) return null
     const resp = await getDepartmentsByRole(roleId)
     if (resp?.code == 200) return resp.data ?? []
     toastApiError('获取部门列表失败', resp)
@@ -120,100 +123,137 @@ async function fetchDepts(roleId: number | null): Promise<DepartmentItem[] | nul
 // 切换部门后刷新对应职位，并清空已选职位
 async function onFirstDeptChange() {
     const deptId = formData.value.firstDept
-    // 部门选项不再受职位约束，恢复全量可选
-    firstDepts.value = []
+    const seq = ++firstRoleSeq
+    // 部门选项不再受职位约束，作废在途部门查询并恢复全量可选
+    firstDeptSeq++
+    firstDeptsLoading.value = false
+    firstDepts.value = null
     formData.value.firstRole = null
-    // 先清空上一个部门的职位
+    if (!deptId) {
+        firstRoles.value = null
+        firstRolesLoading.value = false
+        return
+    }
     firstRoles.value = []
     firstRolesLoading.value = true
     try {
         const roles = await fetchRoles(deptId)
-        // 期间用户又切换了部门丢弃过期结果
-        if (formData.value.firstDept !== deptId) return
-        firstRoles.value = roles ?? []
+        if (seq !== firstRoleSeq) return
+        // 请求失败时返回 null，回退全量职位避免卡死；成功返回 [] 则保持空列表
+        firstRoles.value = roles
     } finally {
-        // 只有最新一次请求能解除禁用
-        if (formData.value.firstDept === deptId) firstRolesLoading.value = false
+        if (seq === firstRoleSeq) firstRolesLoading.value = false
     }
 }
 async function onSecondDeptChange() {
     const deptId = formData.value.secondDept
-    secondDepts.value = []
+    const seq = ++secondRoleSeq
+    secondDeptSeq++
+    secondDeptsLoading.value = false
+    secondDepts.value = null
     formData.value.secondRole = null
+    if (!deptId) {
+        secondRoles.value = null
+        secondRolesLoading.value = false
+        return
+    }
     secondRoles.value = []
     secondRolesLoading.value = true
     try {
         const roles = await fetchRoles(deptId)
-        if (formData.value.secondDept !== deptId) return
-        secondRoles.value = roles ?? []
+        if (seq !== secondRoleSeq) return
+        secondRoles.value = roles
     } finally {
-        if (formData.value.secondDept === deptId) secondRolesLoading.value = false
+        if (seq === secondRoleSeq) secondRolesLoading.value = false
     }
 }
 
 // 切换职位后刷新可供申请的部门，过滤部门选项
 async function onFirstRoleChange() {
     const roleId = formData.value.firstRole
+    const seq = ++firstDeptSeq
+    if (!roleId) {
+        firstDepts.value = null
+        firstDeptsLoading.value = false
+        return
+    }
     firstDeptsLoading.value = true
     try {
         const depts = await fetchDepts(roleId)
-        // 期间用户又切换了职位时，丢弃过期结果
-        if (formData.value.firstRole !== roleId) return
+        if (seq !== firstDeptSeq) return
         // 请求失败时只解除职位对部门的过滤，保留用户已选的部门
         if (depts === null) {
-            firstDepts.value = []
+            firstDepts.value = null
             return
         }
         firstDepts.value = depts
         // 当前部门已不可申请该职位时清空，职位选项随之恢复全量
-        if (roleId && formData.value.firstDept && !depts.some((d) => d.id === formData.value.firstDept)) {
+        if (formData.value.firstDept && !depts.some((d) => d.id === formData.value.firstDept)) {
             formData.value.firstDept = null
-            firstRoles.value = []
+            firstRoleSeq++
+            firstRolesLoading.value = false
+            firstRoles.value = null
         }
     } finally {
-        if (formData.value.firstRole === roleId) firstDeptsLoading.value = false
+        if (seq === firstDeptSeq) firstDeptsLoading.value = false
     }
 }
 async function onSecondRoleChange() {
     const roleId = formData.value.secondRole
+    const seq = ++secondDeptSeq
+    if (!roleId) {
+        secondDepts.value = null
+        secondDeptsLoading.value = false
+        return
+    }
     secondDeptsLoading.value = true
     try {
         const depts = await fetchDepts(roleId)
-        if (formData.value.secondRole !== roleId) return
+        if (seq !== secondDeptSeq) return
         if (depts === null) {
-            secondDepts.value = []
+            secondDepts.value = null
             return
         }
         secondDepts.value = depts
-        if (roleId && formData.value.secondDept && !depts.some((d) => d.id === formData.value.secondDept)) {
+        if (formData.value.secondDept && !depts.some((d) => d.id === formData.value.secondDept)) {
             formData.value.secondDept = null
-            secondRoles.value = []
+            secondRoleSeq++
+            secondRolesLoading.value = false
+            secondRoles.value = null
         }
     } finally {
-        if (formData.value.secondRole === roleId) secondDeptsLoading.value = false
+        if (seq === secondDeptSeq) secondDeptsLoading.value = false
     }
 }
 
 // 预填了志愿时，拉取对应的可选项
 async function loadPrefillOptions() {
     const { firstDept, secondDept, firstRole, secondRole } = formData.value
+    const r1Seq = ++firstRoleSeq
+    const r2Seq = ++secondRoleSeq
+    const d1Seq = ++firstDeptSeq
+    const d2Seq = ++secondDeptSeq
     const [firstRoleOpts, secondRoleOpts, firstDeptOpts, secondDeptOpts] = await Promise.all([
         fetchRoles(firstDept),
         fetchRoles(secondDept),
         fetchDepts(firstRole),
         fetchDepts(secondRole),
     ])
-    // 期间用户已改动时丢弃过期结果，请求失败保留上一次的可选项
-    if (formData.value.firstDept === firstDept && firstRoleOpts !== null) firstRoles.value = firstRoleOpts
-    if (formData.value.secondDept === secondDept && secondRoleOpts !== null) secondRoles.value = secondRoleOpts
-    if (formData.value.firstRole === firstRole && firstDeptOpts !== null) firstDepts.value = firstDeptOpts
-    if (formData.value.secondRole === secondRole && secondDeptOpts !== null) secondDepts.value = secondDeptOpts
+    // 期间用户已改动时丢弃过期结果，请求失败保留未过滤状态
+    if (r1Seq === firstRoleSeq && firstRoleOpts !== null) firstRoles.value = firstRoleOpts
+    if (r2Seq === secondRoleSeq && secondRoleOpts !== null) secondRoles.value = secondRoleOpts
+    if (d1Seq === firstDeptSeq && firstDeptOpts !== null) firstDepts.value = firstDeptOpts
+    if (d2Seq === secondDeptSeq && secondDeptOpts !== null) secondDepts.value = secondDeptOpts
 }
 
 // ================= 校验 =================
+const maxBirthDate = new Date()
+maxBirthDate.setHours(0, 0, 0, 0)
+
 const touched = reactive(new Set<string>()) // 已交互过的字段
 const submitted = ref(false) // 是否点过提交
 const baseline = { ...formData.value }
+const baselineBirthDate = fromDate(birthDate.value)
 // 边填边显示其格式错误
 watch(
     [formData, birthDate],
@@ -221,7 +261,7 @@ watch(
         for (const key of Object.keys(formData.value) as (keyof typeof baseline)[]) {
             if (formData.value[key] !== baseline[key]) touched.add(key)
         }
-        if (birthDate.value) touched.add('birth_date')
+        if (fromDate(birthDate.value) !== baselineBirthDate) touched.add('birth_date')
     },
     { deep: true }
 )
@@ -307,6 +347,13 @@ onMounted(async () => {
     } finally {
         optionsLoading.value = false
     }
+})
+
+onBeforeUnmount(() => {
+    firstRoleSeq++
+    secondRoleSeq++
+    firstDeptSeq++
+    secondDeptSeq++
 })
 </script>
 
@@ -422,7 +469,7 @@ onMounted(async () => {
                                 v-model="birthDate"
                                 date-format="yy-mm-dd"
                                 placeholder="请选择出生日期"
-                                :max-date="new Date(new Date().setHours(0, 0, 0, 0))"
+                                :max-date="maxBirthDate"
                             />
                             <Message
                                 :id="fieldId('birth_date') + '-error'"
@@ -642,8 +689,8 @@ onMounted(async () => {
                     v-model:uri="formData.avatar"
                     v-model:url="avatarUrl"
                     scene="application"
-                    width="160px"
-                    height="180px"
+                    width="var(--photo-width, 160px)"
+                    height="var(--photo-height, 180px)"
                     alt="照片"
                     aria-label="上传本人真实照片"
                     :aria-invalid="Boolean(errors.avatar)"
@@ -751,11 +798,13 @@ onMounted(async () => {
 
 // 照片
 .form-image {
+    --photo-width: 160px;
+    --photo-height: 180px;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 0.5rem;
-    width: 160px;
+    width: var(--photo-width);
 
     .tip {
         font-size: 14px;
@@ -798,12 +847,8 @@ onMounted(async () => {
     }
 
     .form-image {
-        width: 140px;
-
-        .wrapper {
-            width: 140px;
-            height: 160px;
-        }
+        --photo-width: 140px;
+        --photo-height: 160px;
     }
 }
 </style>
