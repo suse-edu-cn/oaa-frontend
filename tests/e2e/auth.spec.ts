@@ -68,4 +68,31 @@ test.describe('登录与登出', () => {
         await expect(page.getByRole('heading', { name: '授权登录' })).toBeVisible()
         await expect(page.getByText('OJ 平台')).toBeVisible()
     })
+
+    test('登录失败留在登录页并提示错误信息', async ({ page, api }) => {
+        api.scenario = { login: 'fail' }
+
+        await page.goto('/auth')
+        const loginPanel = page.getByRole('tabpanel', { name: '登录' })
+        await loginPanel.locator('input[name="account"]').fill('tester')
+        await loginPanel.locator('input[name="password"]').fill('wrong-password')
+        await loginPanel.locator('input[name="isAccepted"]').check({ force: true })
+        await loginPanel.getByRole('button', { name: '登录' }).click()
+
+        await expect(page.getByText('用户名或密码错误')).toBeVisible()
+        await expect(page).toHaveURL(/\/auth$/)
+    })
+
+    test('登录后拦截外部开放重定向参数并回退到个人中心', async ({ page, api }) => {
+        api.scenario = { user: makeUser(), login: 'success', announcements: [] }
+
+        await page.goto('/auth?redirect=https%3A%2F%2Fevil.example%2Fphish')
+        const loginPanel = page.getByRole('tabpanel', { name: '登录' })
+        await loginPanel.locator('input[name="account"]').fill('tester')
+        await loginPanel.locator('input[name="password"]').fill('correct-password')
+        await loginPanel.locator('input[name="isAccepted"]').check({ force: true })
+        await loginPanel.getByRole('button', { name: '登录' }).click()
+
+        await expect(page).toHaveURL(/\/user$/)
+    })
 })

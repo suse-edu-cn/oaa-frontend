@@ -102,9 +102,10 @@ test.describe('审核申请', () => {
         await expect(page.getByText('张三')).toBeVisible()
         await expect(page.getByText('李四')).toBeVisible()
 
-        // 连续输入只应触发一批请求，验证防抖
+        // 连续输入只应合并触发一批请求（不依赖人工 delay，避免慢速 CI 跨过 300ms 防抖窗口）
         const search = page.getByPlaceholder('搜索申请人')
-        await search.pressSequentially('张三', { delay: 50 })
+        await search.fill('张')
+        await search.fill('张三')
         await expect.poll(() => api.count('GET', '/application/list')).toBe(6)
         await expect(page.getByText('张三')).toBeVisible()
         await expect(page.getByText('李四')).toHaveCount(0)

@@ -25,6 +25,9 @@ function stubServiceWorker({ controlled = false } = {}) {
             set.add(listener)
             listeners.set(type, set)
         },
+        removeEventListener(type: string, listener: Listener) {
+            listeners.get(type)?.delete(listener)
+        },
         /** 模拟浏览器派发 SW 事件 */
         emit(type: string) {
             for (const listener of listeners.get(type) ?? []) listener(new Event(type))
@@ -41,11 +44,20 @@ function flushPromises(): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
+const cleanups: (() => void)[] = []
+
+function registerTracked() {
+    const cleanup = registerServiceWorker()
+    cleanups.push(cleanup)
+    return cleanup
+}
+
 beforeEach(() => {
     vi.useRealTimers()
 })
 
 afterEach(() => {
+    while (cleanups.length) cleanups.pop()?.()
     Reflect.deleteProperty(navigator, 'serviceWorker')
     Reflect.deleteProperty(document, 'visibilityState')
 })
@@ -59,7 +71,7 @@ describe('utils/pwa', () => {
     it('页面 load 之后才注册，注册后立即检查一次更新', async () => {
         const { container, update } = stubServiceWorker()
 
-        registerServiceWorker()
+        registerTracked()
         expect(container.register).not.toHaveBeenCalled()
 
         window.dispatchEvent(new Event('load'))
@@ -73,7 +85,7 @@ describe('utils/pwa', () => {
         vi.useFakeTimers()
         const { update } = stubServiceWorker()
 
-        registerServiceWorker()
+        registerTracked()
         window.dispatchEvent(new Event('load'))
         await vi.advanceTimersByTimeAsync(0)
         expect(update).toHaveBeenCalledTimes(1)
@@ -88,7 +100,7 @@ describe('utils/pwa', () => {
     it('回到前台时检查更新，停留在后台时不检查', async () => {
         const { update } = stubServiceWorker()
 
-        registerServiceWorker()
+        registerTracked()
         window.dispatchEvent(new Event('load'))
         await flushPromises()
         expect(update).toHaveBeenCalledTimes(1)
@@ -106,7 +118,7 @@ describe('utils/pwa', () => {
         const { update } = stubServiceWorker()
         update.mockRejectedValueOnce(new Error('offline'))
 
-        registerServiceWorker()
+        registerTracked()
         window.dispatchEvent(new Event('load'))
         await vi.advanceTimersByTimeAsync(0)
         expect(update).toHaveBeenCalledTimes(1)
@@ -119,7 +131,7 @@ describe('utils/pwa', () => {
         const { container } = stubServiceWorker()
         container.register.mockRejectedValueOnce(new Error('insecure context'))
 
-        registerServiceWorker()
+        registerTracked()
 
         expect(() => window.dispatchEvent(new Event('load'))).not.toThrow()
         await flushPromises()
@@ -128,7 +140,7 @@ describe('utils/pwa', () => {
     it('新版本接管时提示刷新，且只提示一次', () => {
         const { container } = stubServiceWorker({ controlled: true })
 
-        registerServiceWorker()
+        registerTracked()
 
         container.emit('controllerchange')
         expect(toast).toHaveBeenCalledTimes(1)
@@ -141,9 +153,29 @@ describe('utils/pwa', () => {
     it('首次安装（页面原本不受 SW 控制）不提示刷新', () => {
         const { container } = stubServiceWorker({ controlled: false })
 
-        registerServiceWorker()
+        registerTracked()
         container.emit('controllerchange')
 
+        expect(toast).not.toHaveBeenCalled()
+    })
+
+    it('调用返回的清理句柄会移除监听并清理定时检查', async () => {
+        vi.useFakeTimers()
+        const { container, update } = stubServiceWorker({ controlled: true })
+
+        const dispose = registerTracked()
+        window.dispatchEvent(new Event('load'))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(update).toHaveBeenCalledTimes(1)
+        expect(vi.getTimerCount()).toBe(1)
+
+        dispose()
+        expect(vi.getTimerCount()).toBe(0)
+
+        document.dispatchEvent(new Event('visibilitychange'))
+        expect(update).toHaveBeenCalledTimes(1)
+
+        container.emit('controllerchange')
         expect(toast).not.toHaveBeenCalled()
     })
 })

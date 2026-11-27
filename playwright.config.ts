@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const PORT = 4173
+// 独立于 pnpm preview 默认端口 4173，避免 reuseExistingServer 误连到生产预览服务
+const PORT = 4174
 const baseURL = `http://localhost:${PORT}`
 
 export default defineConfig({

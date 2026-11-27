@@ -239,4 +239,15 @@ describe('views/user/oauth 授权确认页', () => {
         expect(wrapper.text()).toContain('该应用申请获得以下 1 项权限')
         expect(wrapper.text()).toContain('基础身份标识')
     })
+
+    it('点击拒绝且存在历史记录时调用 window.history.back()', async () => {
+        oauthMock.mockResolvedValue(ok(client))
+        const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+        vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+
+        const wrapper = await mountView('?client_id=hydro_oj&scope=openid')
+        await buttonByText(wrapper, '拒绝')!.trigger('click')
+
+        expect(backSpy).toHaveBeenCalledTimes(1)
+    })
 })

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 test('首页可访问', async ({ page }) => {
     await page.goto('/')

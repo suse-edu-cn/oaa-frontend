@@ -153,4 +153,31 @@ describe('components/AuthResetPass & AuthChangePass', () => {
             password: ' Pass1234 ',
         })
     })
+
+    it('AuthChangePass 修改密码成功发出 success，失败提示错误且不关闭弹窗', async () => {
+        changePasswordMock
+            .mockResolvedValueOnce({ code: 400, message: '原密码错误', data: null })
+            .mockResolvedValueOnce({ code: 200, message: 'ok', data: null })
+
+        const wrapper = mountWithPrimeVue(AuthChangePass)
+        await wrapper.get('input[name="oldPassword"]').setValue('WrongOld1')
+        await wrapper.get('input[name="newPassword"]').setValue('NewPass123')
+        await wrapper.get('input[name="confirmPassword"]').setValue('NewPass123')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+
+        expect(changePasswordMock).toHaveBeenCalledWith({
+            old_password: 'WrongOld1',
+            new_password: 'NewPass123',
+        })
+        expect(toastMock).toHaveBeenCalledWith('error', '修改失败', '原密码错误')
+        expect(wrapper.emitted('success')).toBeUndefined()
+
+        await wrapper.get('input[name="oldPassword"]').setValue('RightOld1')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+
+        expect(toastMock).toHaveBeenCalledWith('success', '密码修改成功', '请使用新密码重新登录')
+        expect(wrapper.emitted('success')).toHaveLength(1)
+    })
 })
