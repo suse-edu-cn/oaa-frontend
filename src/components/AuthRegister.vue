@@ -8,6 +8,7 @@ import { zodResolver } from '@primevue/forms/resolvers/zod'
 
 import { register } from '@/api/auth'
 import { toastApiError } from '@/utils/apiError'
+import { userAgreementUrl } from '@/utils/oss'
 import setToast from '@/utils/setToast'
 
 const emit = defineEmits<{ switchMode: [] }>()
@@ -39,6 +40,7 @@ const isAccepted = ref(false)
 const registerSchema = z.object({
     student_id: z
         .string()
+        .trim()
         .min(1, { message: '请填写学号' })
         // 注：本科 11 位学号，研究生 12 位学号且 3 开头
         .refine((value) => /^\d{11}$/.test(value) || /^3\d{11}$/.test(value), {
@@ -46,13 +48,17 @@ const registerSchema = z.object({
         }),
     grade: z
         .string()
+        .trim()
         .min(1, { message: '请填写入学年份' })
         .regex(/^\d{4}$/, { message: '入学年份必须为 4 位数字' })
         .refine((value) => Number(value) >= 2003, { message: '入学年份有误' })
         .refine((value) => Number(value) <= new Date().getFullYear(), { message: '入学年份不得晚于当前年份' }),
-    name: z.string().min(1, { message: '请填写姓名' }),
-    username: z.string().min(1, { message: '请填写用户名' }),
-    email: z.email({ message: '邮箱格式不正确' }),
+    name: z.string().trim().min(1, { message: '请填写姓名' }),
+    username: z.string().trim().min(1, { message: '请填写用户名' }),
+    email: z
+        .string()
+        .trim()
+        .pipe(z.email({ message: '邮箱格式不正确' })),
     password: z
         .string()
         .min(1, { message: '请填写密码' })
@@ -64,7 +70,7 @@ const registerResolver = () => validateRegister({ values: registerData.value })
 
 // 自动填写入学年份
 function fillGradeByStudentId() {
-    const studentId = registerData.value.student_id
+    const studentId = registerData.value.student_id.trim()
 
     // 本科学号
     if (/^\d{11}$/.test(studentId)) {
@@ -81,9 +87,15 @@ const agreementDialogVisible = ref(false)
 
 async function submitRegister() {
     if (isSubmitting.value) return
+    const parsed = registerSchema.safeParse(registerData.value)
+    if (!parsed.success) return
+
     isSubmitting.value = true
     try {
-        const resp = await register({ ...registerData.value, grade: Number(registerData.value.grade) })
+        const resp = await register({
+            ...parsed.data,
+            grade: Number(parsed.data.grade),
+        })
 
         if (resp?.code == 200) {
             setToast('success', '注册成功', '使用你的通行证登录吧！')
@@ -263,16 +275,15 @@ function onAgreeAndRegister() {
         </div>
         <div class="input-box">
             <Checkbox v-model="isAccepted" :input-id="fieldId('isAccepted')" name="isAccepted" binary />
-            <label :for="fieldId('isAccepted')"
-                >&nbsp;&nbsp;我已阅读并同意<a href="#" target="_blank" rel="noopener noreferrer">《用户协议》</a></label
-            >
+            <label :for="fieldId('isAccepted')">&nbsp;&nbsp;我已阅读并同意</label
+            ><a :href="userAgreementUrl" target="_blank" rel="noopener noreferrer">《用户协议》</a>
         </div>
         <br />
         <Button type="submit" label="LINK START !" class="input-box" :loading="isSubmitting" />
     </Form>
 
     <Dialog v-model:visible="agreementDialogVisible" header="注册青蟹通行证" modal :style="{ width: '24rem' }">
-        <p>是否已阅读并同意<a href="#" target="_blank" rel="noopener noreferrer">《用户协议》</a>？</p>
+        <p>是否已阅读并同意<a :href="userAgreementUrl" target="_blank" rel="noopener noreferrer">《用户协议》</a>？</p>
         <template #footer>
             <Button label="不同意" severity="secondary" text @click="agreementDialogVisible = false" />
             <Button label="同意" @click="onAgreeAndRegister" />

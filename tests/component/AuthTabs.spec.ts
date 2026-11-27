@@ -46,10 +46,13 @@ describe('views/user/auth 登录/注册 Tab', () => {
         const ids = inputs.map((input) => input.attributes('id'))
         expect(new Set(ids).size).toBe(2)
 
-        const labels = wrapper.findAll('label[for]').filter((label) => label.text().includes('用户协议'))
+        const labels = wrapper.findAll('label[for]').filter((label) => label.text().includes('我已阅读并同意'))
         expect(labels).toHaveLength(2)
         expect(labels[0].attributes('for')).toBe(ids[0])
         expect(labels[1].attributes('for')).toBe(ids[1])
+        // 用户协议链接不在 label 内，避免点击查看协议时误勾选复选框
+        expect(labels[0].find('a').exists()).toBe(false)
+        expect(labels[1].find('a').exists()).toBe(false)
 
         // 点击注册面板的协议文字，只应勾选注册面板的复选框
         const loginBox = inputs[0].element as HTMLInputElement

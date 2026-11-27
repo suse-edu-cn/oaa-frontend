@@ -11,6 +11,7 @@ import { login } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 import { toastApiError } from '@/utils/apiError'
 import { initAuthStore } from '@/utils/initAuthStore'
+import { userAgreementUrl } from '@/utils/oss'
 import { resolveRedirect } from '@/utils/redirect'
 
 const router = useRouter()
@@ -35,7 +36,7 @@ const loginData = ref({
 })
 
 const loginSchema = z.object({
-    account: z.string().min(1, { message: '请填写用户名' }),
+    account: z.string().trim().min(1, { message: '请填写用户名' }),
     password: z.string().min(1, { message: '请填写密码' }),
 })
 const validateLogin = zodResolver(loginSchema)
@@ -46,11 +47,18 @@ const agreementDialogVisible = ref(false)
 
 async function submitLogin() {
     if (isSubmitting.value) return
+    const parsed = loginSchema.safeParse(loginData.value)
+    if (!parsed.success) return
+
     isSubmitting.value = true
     try {
         if (!authStore.isReady) await initAuthStore()
 
-        const resp = await login(loginData.value)
+        const resp = await login({
+            ...loginData.value,
+            account: parsed.data.account,
+            password: parsed.data.password,
+        })
 
         if (resp?.code == 200) {
             authStore.beginLogin({ token: resp.data.token, refreshToken: resp.data.refresh_token })
@@ -133,9 +141,8 @@ function onAgreeAndLogin() {
 
         <div class="input-box">
             <Checkbox v-model="loginData.isAccepted" :input-id="fieldId('isAccepted')" name="isAccepted" binary />
-            <label :for="fieldId('isAccepted')"
-                >&nbsp;&nbsp;我已阅读并同意<a href="#" target="_blank" rel="noopener noreferrer">《用户协议》</a></label
-            >
+            <label :for="fieldId('isAccepted')">&nbsp;&nbsp;我已阅读并同意</label
+            ><a :href="userAgreementUrl" target="_blank" rel="noopener noreferrer">《用户协议》</a>
         </div>
 
         <br />
@@ -145,7 +152,7 @@ function onAgreeAndLogin() {
     </Form>
 
     <Dialog v-model:visible="agreementDialogVisible" header="登录青蟹通行证" modal :style="{ width: '24rem' }">
-        <p>是否已阅读并同意<a href="#" target="_blank" rel="noopener noreferrer">《用户协议》</a>？</p>
+        <p>是否已阅读并同意<a :href="userAgreementUrl" target="_blank" rel="noopener noreferrer">《用户协议》</a>？</p>
         <template #footer>
             <Button label="不同意" severity="secondary" text @click="agreementDialogVisible = false" />
             <Button label="同意" @click="onAgreeAndLogin" />

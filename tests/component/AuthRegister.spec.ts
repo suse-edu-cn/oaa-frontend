@@ -269,5 +269,34 @@ describe('components/AuthRegister', () => {
             expect(wrapper.find('[data-testid="dialog"]').exists()).toBe(false)
             expect(registerMock).not.toHaveBeenCalled()
         })
+
+        it('非密码字段提交前 trim，纯空格拦截提交；协议链接指向 OSS 且移出 label', async () => {
+            const wrapper = mountRegister()
+
+            const link = wrapper.get('a')
+            expect(link.attributes('href')).toBe('https://obj.suseoaa.com/oaa-fe/user-agreement/index.html')
+            expect(link.attributes('target')).toBe('_blank')
+            expect(link.attributes('rel')).toBe('noopener noreferrer')
+            expect(link.element.closest('label')).toBeNull()
+
+            await inputByName(wrapper, 'student_id').setValue(' 26101000000 ')
+            await inputByName(wrapper, 'student_id').trigger('blur')
+            await inputByName(wrapper, 'name').setValue('  张三  ')
+            await inputByName(wrapper, 'username').setValue('  zhangsan  ')
+            await inputByName(wrapper, 'email').setValue('  a@b.com  ')
+            await inputByName(wrapper, 'password').setValue(' Pass1234 ')
+            await inputByName(wrapper, 'isAccepted').setValue(true)
+            await wrapper.find('form').trigger('submit')
+            await flushPromises()
+
+            expect(registerMock).toHaveBeenCalledWith({
+                student_id: '26101000000',
+                grade: 2026,
+                name: '张三',
+                username: 'zhangsan',
+                email: 'a@b.com',
+                password: ' Pass1234 ',
+            })
+        })
     })
 })

@@ -136,4 +136,36 @@ describe('components/AuthLogin', () => {
         expect(toastMock).toHaveBeenCalledWith('error', '登录失败', '账号或密码错误')
         expect(router.currentRoute.value.path).toBe('/auth')
     })
+
+    it('账号纯空格拦截提交，首尾空白在提交前 trim 且保留密码空格；协议链接指向 OSS 新标签页', async () => {
+        loginMock.mockResolvedValue({
+            code: 200,
+            message: 'ok',
+            data: { token: 'new-token', refresh_token: 'new-refresh' },
+        })
+        const { wrapper } = await mountLogin('/auth')
+
+        const link = wrapper.get('a')
+        expect(link.attributes('href')).toBe('https://obj.suseoaa.com/oaa-fe/user-agreement/index.html')
+        expect(link.attributes('target')).toBe('_blank')
+        expect(link.attributes('rel')).toBe('noopener noreferrer')
+        expect(link.element.closest('label')).toBeNull()
+
+        await wrapper.get('input[name="account"]').setValue('   ')
+        await wrapper.get('input[name="password"]').setValue(' secret ')
+        await wrapper.get('input[name="isAccepted"]').setValue(true)
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+        expect(loginMock).not.toHaveBeenCalled()
+
+        await wrapper.get('input[name="account"]').setValue('  tester  ')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+        expect(loginMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+                account: 'tester',
+                password: ' secret ',
+            })
+        )
+    })
 })
