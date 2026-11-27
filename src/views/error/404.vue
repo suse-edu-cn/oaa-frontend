@@ -1,8 +1,21 @@
 <script setup lang="ts">
 import { Button } from 'primevue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
+import { useAuthStore } from '@/stores/auth'
+
+const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
+
+function goBack() {
+    const back = window.history.state?.back
+    if (typeof back === 'string' && back !== route.fullPath && window.history.length > 1) {
+        router.back()
+        return
+    }
+    void router.replace(authStore.hasSession ? '/user' : '/')
+}
 </script>
 
 <template>
@@ -12,7 +25,7 @@ const router = useRouter()
         <p class="desc">你访问的页面可能已被移除、重命名或暂时不可用</p>
         <div class="actions">
             <Button label="返回首页" icon="pi pi-home" @click="router.push('/')" />
-            <Button label="返回上一页" icon="pi pi-arrow-left" outlined @click="router.back()" />
+            <Button label="返回上一页" icon="pi pi-arrow-left" outlined @click="goBack" />
         </div>
     </main>
 </template>

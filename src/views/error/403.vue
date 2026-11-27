@@ -1,8 +1,32 @@
 <script setup lang="ts">
 import { Button } from 'primevue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
+import { useAuthStore } from '@/stores/auth'
+
+const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
+
+function goBack() {
+    const fallback = authStore.hasSession ? '/user' : '/'
+    const back = window.history.state?.back
+    if (typeof back === 'string' && back !== route.fullPath && window.history.length > 1) {
+        const resolved = router.resolve(back)
+        const requiredLevel = resolved.meta.level
+        const requiresInterviewer = resolved.meta.requiresInterviewer === true
+        const level = authStore.userInfo?.role_level
+        const forbiddenByLevel = typeof level === 'number' && typeof requiredLevel === 'number' && level < requiredLevel
+        const forbiddenByInterviewer =
+            requiresInterviewer && !(authStore.isInterviewer || (typeof level === 'number' && level >= 80))
+        // 上一页同样是当前用户无权访问的页面
+        if (!forbiddenByLevel && !forbiddenByInterviewer) {
+            router.back()
+            return
+        }
+    }
+    void router.replace(fallback)
+}
 </script>
 
 <template>
@@ -12,7 +36,7 @@ const router = useRouter()
         <p class="desc">你当前的权限等级不足以访问此页面</p>
         <div class="actions">
             <Button label="返回首页" icon="pi pi-home" @click="router.push('/')" />
-            <Button label="返回上一页" icon="pi pi-arrow-left" outlined @click="router.back()" />
+            <Button label="返回上一页" icon="pi pi-arrow-left" outlined @click="goBack" />
         </div>
     </main>
 </template>

@@ -44,8 +44,15 @@ const loading = ref(true)
 const errorMessage = ref('')
 const approving = ref(false)
 const authVerified = ref(false)
-// 如果请求失败回到上一页
-const goBack = () => window.history.go(-1)
+// 返回上一页
+// 新标签页无历史记录时兜底回个人中心或首页
+function goBack() {
+    if (window.history.length > 1) {
+        window.history.back()
+        return
+    }
+    void router.replace(authStore.hasSession ? '/user' : '/')
+}
 // 请求序号，避免重试或切换参数时的旧响应覆盖新结果
 let loadRequests = 0
 let unmounted = false
