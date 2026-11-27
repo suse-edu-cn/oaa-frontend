@@ -135,7 +135,7 @@ onMounted(() => {
                 @click="router.back()"
             />
             <Button
-                label="发布"
+                :label="publishNow ? '创建并发布' : '保存草稿'"
                 :disabled="!canPublish || publishing || pushConfirmLoading"
                 :loading="publishing"
                 @click="onPublish"

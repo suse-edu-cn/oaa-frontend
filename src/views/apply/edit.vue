@@ -23,6 +23,7 @@ const submitting = ref(false)
 // ================= 加载 =================
 const loading = ref(true)
 const notFound = ref(false)
+const loadFailed = ref(false)
 // 预填数据，载入成功后传给表单组件
 const prefill = ref<ApplicationFormPrefill>({})
 let loadRequests = 0
@@ -31,6 +32,7 @@ let loadRequests = 0
 async function loadApplication(id: number) {
     const seq = ++loadRequests
     notFound.value = false
+    loadFailed.value = false
     prefill.value = {}
     deleteVisible.value = false
 
@@ -47,7 +49,7 @@ async function loadApplication(id: number) {
 
         if (resp?.code != 200) {
             toastApiError('获取申请信息失败', resp)
-            notFound.value = true
+            loadFailed.value = true
             return
         }
 
@@ -132,13 +134,20 @@ onBeforeUnmount(() => {
     <main>
         <h1 class="e-title">编辑申请</h1>
 
-        <!-- 加载中骨架屏，模拟表单布局 -->
+        <!-- 骨架屏 -->
         <div v-if="loading" class="skeleton-form">
             <div v-for="i in 3" :key="i" class="s-row">
                 <Skeleton height="14px" :width="`${14 + (i % 2) * 6}%`" />
                 <Skeleton height="34px" :width="i === 3 ? '45%' : '100%'" />
             </div>
             <Skeleton height="220px" width="100%" />
+        </div>
+
+        <!-- 加载失败 -->
+        <div v-else-if="loadFailed" class="e-empty">
+            <i class="pi pi-times-circle icon"></i>
+            <p>获取申请信息失败，请稍后重试</p>
+            <Button label="重新加载" severity="secondary" size="small" @click="loadApplication(routeId)" />
         </div>
 
         <!-- 未找到 -->

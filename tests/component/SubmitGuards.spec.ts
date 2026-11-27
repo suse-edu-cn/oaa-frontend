@@ -266,7 +266,7 @@ describe('写操作防重复提交与互斥守卫', () => {
         await wrapper.get('#announcement-title').setValue('测试公告')
         await wrapper.get('[data-testid="md-editor"]').setValue('正文内容')
 
-        const publishBtn = wrapper.findAll('button').find((button) => button.text() === '发布')!
+        const publishBtn = wrapper.findAll('button').find((button) => button.text() === '保存草稿')!
         await publishBtn.trigger('click')
         await publishBtn.trigger('click')
         expect(createAnnouncementMock).toHaveBeenCalledTimes(1)
@@ -275,5 +275,9 @@ describe('写操作防重复提交与互斥守卫', () => {
         resolveCreate({ code: 500, message: 'err', data: { announcement_id: 0 } })
         await flushPromises()
         expect(publishBtn.attributes('disabled')).toBeUndefined()
+
+        // 勾选立即公开发布后，按钮文案切换为“创建并发布”
+        await wrapper.get('#publish-now').setValue(true)
+        expect(publishBtn.text()).toBe('创建并发布')
     })
 })
