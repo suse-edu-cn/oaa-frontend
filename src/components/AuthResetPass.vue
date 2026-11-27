@@ -42,8 +42,11 @@ const resetData = ref({
 
 const resetSchema = z
     .object({
-        account: z.string().min(1, { message: '请填写用户名、学号或邮箱' }),
-        code: z.string().regex(/^\d{6}$/, { message: '验证码格式错误' }),
+        account: z.string().trim().min(1, { message: '请填写用户名、学号或邮箱' }),
+        code: z
+            .string()
+            .trim()
+            .regex(/^\d{6}$/, { message: '验证码格式错误' }),
         password: z
             .string()
             .min(1, { message: '请填写新密码' })
@@ -76,7 +79,8 @@ async function sendCode() {
         return
     }
 
-    if (!resetSchema.shape.account.safeParse(resetData.value.account).success) {
+    const parsedAccount = resetSchema.shape.account.safeParse(resetData.value.account)
+    if (!parsedAccount.success) {
         setToast('warn', '无法发送验证码', '请先填写用户名、学号或邮箱')
         return
     }
@@ -84,7 +88,7 @@ async function sendCode() {
     isSending.value = true
     try {
         const resp = await sendVerificationCode({
-            account: resetData.value.account,
+            account: parsedAccount.data,
             scene: 'reset_password',
         })
         if (unmounted) return
@@ -116,16 +120,17 @@ const isSubmitting = ref(false)
 
 async function onReset() {
     if (isSubmitting.value) return
-    if (!resetSchema.safeParse(resetData.value).success) {
+    const parsed = resetSchema.safeParse(resetData.value)
+    if (!parsed.success) {
         return
     }
 
     isSubmitting.value = true
     try {
         const resp = await resetPassword({
-            account: resetData.value.account,
-            code: resetData.value.code,
-            password: resetData.value.password,
+            account: parsed.data.account,
+            code: parsed.data.code,
+            password: parsed.data.password,
         })
         if (unmounted) return
 

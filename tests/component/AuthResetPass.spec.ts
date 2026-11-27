@@ -126,4 +126,31 @@ describe('components/AuthResetPass & AuthChangePass', () => {
         expect(wrapper.emitted('success')).toHaveLength(1)
         expect(wrapper.find('input[name="oldPassword"]').exists()).toBe(true)
     })
+
+    it('发码与重置密码前对账号和验证码做 trim，纯空格账号拒绝发码', async () => {
+        sendCodeMock.mockResolvedValue({ code: 200, message: 'ok', data: null })
+        resetPasswordMock.mockResolvedValue({ code: 200, message: 'ok', data: null })
+
+        const wrapper = mountWithPrimeVue(AuthResetPass, { props: { scene: 0 } })
+        await wrapper.get('input[name="account"]').setValue('   ')
+        await wrapper.get('button.send-btn').trigger('click')
+        await flushPromises()
+        expect(sendCodeMock).not.toHaveBeenCalled()
+
+        await wrapper.get('input[name="account"]').setValue('  tester@example.com  ')
+        await wrapper.get('button.send-btn').trigger('click')
+        await flushPromises()
+        expect(sendCodeMock).toHaveBeenCalledWith({ account: 'tester@example.com', scene: 'reset_password' })
+
+        await wrapper.get('input[name="code"]').setValue(' 123456 ')
+        await wrapper.get('input[name="password"]').setValue(' Pass1234 ')
+        await wrapper.get('input[name="confirmPassword"]').setValue(' Pass1234 ')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+        expect(resetPasswordMock).toHaveBeenCalledWith({
+            account: 'tester@example.com',
+            code: '123456',
+            password: ' Pass1234 ',
+        })
+    })
 })
