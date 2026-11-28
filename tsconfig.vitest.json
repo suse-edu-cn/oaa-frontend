@@ -9,6 +9,7 @@
         "src/**/*.tsx",
         "src/**/*.vue",
         "tests/**/*.ts",
+        "vite.config.ts",
         "vitest.config.ts",
         "playwright.config.ts"
     ]

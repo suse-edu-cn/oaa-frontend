@@ -17,7 +17,7 @@ export default defineConfigWithVueTs([
         languageOptions: {
             globals: {
                 ...globals.browser,
-                __GIT_VERSION__: 'readonly',
+                __BUILD_INFO__: 'readonly',
             },
         },
     },
@@ -34,7 +34,7 @@ export default defineConfigWithVueTs([
 
     {
         name: 'app/test-globals',
-        files: ['vitest.config.ts', 'playwright.config.ts', 'tests/**/*.ts'],
+        files: ['vite.config.ts', 'vitest.config.ts', 'playwright.config.ts', 'tests/**/*.ts'],
         languageOptions: {
             globals: {
                 ...globals.node,
@@ -47,8 +47,9 @@ export default defineConfigWithVueTs([
     vueTsConfigs.recommended,
     {
         name: 'app/rules-override',
+        files: ['src/types/api.ts', 'src/utils/request.ts', 'src/utils/setToast.ts'],
         rules: {
-            // 边界层（request / setToast / catch）沿用既有 any 风格
+            // 边界层沿用既有 any 风格
             '@typescript-eslint/no-explicit-any': 'off',
         },
     },
