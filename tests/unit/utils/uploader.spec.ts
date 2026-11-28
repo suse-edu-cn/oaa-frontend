@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/utils/request', () => ({ default: vi.fn() }))
@@ -60,6 +61,13 @@ describe('utils/uploader', () => {
             mockResponse({ code: 200, message: 'ok', data: {} })
 
             await expect(uploadImage(makeFile(), 'application')).resolves.toEqual({ uri: '', url: '' })
+        })
+
+        it('响应 code 为 200 但 data 缺失时提示失败并返回 null', async () => {
+            mockResponse({ code: 200, message: 'ok', data: null })
+
+            await expect(uploadImage(makeFile(), 'application')).resolves.toBeNull()
+            expect(toastMock).toHaveBeenCalledWith('error', '上传失败', 'ok')
         })
 
         it('业务失败提示后端 message 并返回 null', async () => {

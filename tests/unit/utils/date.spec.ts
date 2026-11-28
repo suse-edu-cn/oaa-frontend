@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
 import { fromDate, fromIso, toDate } from '@/utils/date'
@@ -8,8 +9,9 @@ describe('utils/date', () => {
     })
 
     describe('fromDate', () => {
-        it('空值返回空串', () => {
+        it('空值或 Invalid Date 返回空串', () => {
             expect(fromDate(null)).toBe('')
+            expect(fromDate(new Date('invalid'))).toBe('')
         })
 
         it('月和日补零', () => {
@@ -37,6 +39,14 @@ describe('utils/date', () => {
 
         it('与 fromDate 往返一致', () => {
             expect(fromDate(toDate('2026-01-05'))).toBe('2026-01-05')
+        })
+
+        it('拦截非法格式与自动顺延的无效日期', () => {
+            expect(toDate('not-a-date')).toBeNull()
+            expect(toDate('2026-1-5')).toBeNull()
+            expect(toDate('2006-02-30')).toBeNull()
+            expect(toDate('2025-02-29')).toBeNull()
+            expect(fromDate(toDate('2024-02-29'))).toBe('2024-02-29')
         })
     })
 

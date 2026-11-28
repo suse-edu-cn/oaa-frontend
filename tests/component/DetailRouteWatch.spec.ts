@@ -15,14 +15,14 @@ import { getAnnouncement } from '@/api/announcement'
 import { getMyApplications } from '@/api/application'
 import AnnouncementView from '@/views/announcement/view.vue'
 import ApplyEditView from '@/views/apply/edit.vue'
-import type { AnnouncementItem, ApiResponse, ApplicationItem } from '@/types'
+import type { AnnouncementDetail, ApiResponse, ApplicationItem } from '@/types'
 import { deferred } from '../helpers/deferred'
 import { primevueStubs } from '../helpers/primevueStubs'
 
 const getAnnouncementMock = vi.mocked(getAnnouncement)
 const getMyApplicationsMock = vi.mocked(getMyApplications)
 
-function makeAnnouncement(id: number, title: string): AnnouncementItem {
+function makeAnnouncement(id: number, title: string): AnnouncementDetail {
     return {
         announcement_id: id,
         title,
@@ -116,7 +116,7 @@ describe('详情与编辑页路由参数响应与卸载保护', () => {
     })
 
     it('announcement/view 卸载后晚到的 200 / 404 响应不篡改标题也不劫持跳转', async () => {
-        const gate = deferred<ApiResponse<AnnouncementItem>>()
+        const gate = deferred<ApiResponse<AnnouncementDetail>>()
         getAnnouncementMock.mockReturnValueOnce(gate.promise)
 
         const router = createRouter({

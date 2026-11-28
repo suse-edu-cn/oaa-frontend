@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -90,10 +91,12 @@ describe('utils/applicationFormValidation', () => {
         expect(getApplicationFormErrors(makeValues({ birth_date: '' })).birth_date).toBe('请选择出生日期')
     })
 
-    it('出生日期不是合法日期时提示', () => {
-        expect(getApplicationFormErrors(makeValues({ birth_date: '2026-13-45' })).birth_date).toBe(
-            '请选择有效的出生日期'
-        )
+    it.each(['2026-13-45', '2006-02-30', '2025-02-29', 'not-a-date'])('出生日期 %s 不是合法日期时提示', (birthDate) => {
+        expect(getApplicationFormErrors(makeValues({ birth_date: birthDate })).birth_date).toBe('请选择有效的出生日期')
+    })
+
+    it('闰年 2 月 29 日出生日期校验通过', () => {
+        expect(getApplicationFormErrors(makeValues({ birth_date: '2024-02-29' })).birth_date).toBeUndefined()
     })
 
     it('出生日期晚于今天时提示', () => {
