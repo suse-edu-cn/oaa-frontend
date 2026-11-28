@@ -2,7 +2,7 @@
 export interface AnnouncementItem {
     announcement_id: number
     title: string
-    content: string
+    content?: string
     /** 已发布为 true，草稿为 false */
     is_active: boolean
     department_name: string
@@ -12,6 +12,11 @@ export interface AnnouncementItem {
     published_at?: string | null
     created_at: string
     updated_at: string
+}
+
+/** 公告详情条目，/announcement/get */
+export interface AnnouncementDetail extends AnnouncementItem {
+    content: string
 }
 
 /** 公告列表查询参数，/announcement/list */

@@ -10,12 +10,12 @@ import MarkdownPreview from '@/components/MarkdownPreview.vue'
 import { toastApiError } from '@/utils/apiError'
 import { fromIso } from '@/utils/date'
 
-import type { AnnouncementItem } from '@/types'
+import type { AnnouncementDetail } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
 
-const announcement = ref<AnnouncementItem | null>(null)
+const announcement = ref<AnnouncementDetail | null>(null)
 const loading = ref(true)
 const loadFailed = ref(false)
 

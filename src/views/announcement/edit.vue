@@ -11,11 +11,11 @@ import { toastApiError } from '@/utils/apiError'
 import setToast from '@/utils/setToast'
 import { urlToUri } from '@/utils/uriConverter'
 
-import type { AnnouncementItem } from '@/types'
+import type { AnnouncementDetail } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
-const announcement = ref<AnnouncementItem | null>(null)
+const announcement = ref<AnnouncementDetail | null>(null)
 const title = ref('')
 const content = ref('')
 const canSave = computed(() => title.value.trim() !== '' && content.value.trim() !== '')

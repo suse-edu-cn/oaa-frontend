@@ -1,3 +1,5 @@
+export type ToastSeverity = 'success' | 'info' | 'warn' | 'error' | 'secondary' | 'contrast'
+
 let toastInstance: any = null
 // 供 App.vue 用的初始化方法
 export const initToast = (instance: any) => {
@@ -6,7 +8,7 @@ export const initToast = (instance: any) => {
 
 const activeToasts = new Map<string, number>()
 
-export default function (severity: string, summary: string, detail?: string) {
+export default function (severity: ToastSeverity, summary: string, detail?: string) {
     if (!toastInstance) {
         console.warn('Toast 尚未初始化')
         return

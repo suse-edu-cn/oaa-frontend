@@ -1,6 +1,7 @@
 import request from '@/utils/request'
 import type {
     AnnouncementCreateData,
+    AnnouncementDetail,
     AnnouncementItem,
     AnnouncementListParams,
     AnnouncementUpdateData,
@@ -18,8 +19,8 @@ export function getAnnouncementList(params: AnnouncementListParams = {}): Promis
 }
 
 // 公告详情 /announcement/get
-export function getAnnouncement(announcementId: number | string): Promise<ApiResult<AnnouncementItem>> {
-    return request<ApiResponse<AnnouncementItem>>({
+export function getAnnouncement(announcementId: number | string): Promise<ApiResult<AnnouncementDetail>> {
+    return request<ApiResponse<AnnouncementDetail>>({
         url: '/announcement/get',
         method: 'GET',
         params: { announcement_id: String(announcementId) },

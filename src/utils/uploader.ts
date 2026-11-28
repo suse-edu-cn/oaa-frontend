@@ -37,7 +37,7 @@ async function upload(
         data: formData,
         timeout: 120 * 1000,
     })
-    if (resp?.code == 200) {
+    if (resp?.code == 200 && resp.data) {
         return { uri: resp.data.uri || '', url: resp.data.url || '' }
     }
     toastApiError('上传失败', resp)
