@@ -6,6 +6,10 @@ on:
         branches:
             - main
 
+concurrency:
+    group: e2e-${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
     e2e:
         runs-on: ubuntu-latest
@@ -14,25 +18,37 @@ jobs:
             - name: Checkout
               uses: actions/checkout@v7
 
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v6
+
             - name: Setup Node
               uses: actions/setup-node@v7
               with:
                   node-version: 26
-
-            - name: Setup pnpm
-              uses: pnpm/action-setup@v6
+                  cache: pnpm
 
             - name: Install dependencies
-              run: pnpm install
+              run: pnpm install --frozen-lockfile
+
+            - name: Get Playwright version
+              id: playwright
+              shell: bash
+              run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
             - name: Cache Playwright browsers
+              id: playwright-cache
               uses: actions/cache@v4
               with:
                   path: ~/.cache/ms-playwright
-                  key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+                  key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
             - name: Install Chromium
+              if: steps.playwright-cache.outputs.cache-hit != 'true'
               run: pnpm exec playwright install --with-deps chromium
+
+            - name: Install Chromium OS dependencies
+              if: steps.playwright-cache.outputs.cache-hit == 'true'
+              run: pnpm exec playwright install-deps chromium
 
             - name: E2E
               run: pnpm test:e2e
