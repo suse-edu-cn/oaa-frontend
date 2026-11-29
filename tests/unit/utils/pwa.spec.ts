@@ -12,7 +12,11 @@ const UPDATE_CHECK_INTERVAL = 30 * 60 * 1000
 type Listener = (event: Event) => void
 
 /** 构造可控的 navigator.serviceWorker 并挂载 */
-function stubServiceWorker({ controlled = false } = {}) {
+function stubServiceWorker({
+    controlled = false,
+    readyState = 'loading',
+}: { controlled?: boolean; readyState?: DocumentReadyState } = {}) {
+    Object.defineProperty(document, 'readyState', { value: readyState, configurable: true })
     const listeners = new Map<string, Set<Listener>>()
     const update = vi.fn(() => Promise.resolve() as Promise<never>)
     const registration = { update } as unknown as ServiceWorkerRegistration
@@ -60,6 +64,7 @@ afterEach(() => {
     while (cleanups.length) cleanups.pop()?.()
     Reflect.deleteProperty(navigator, 'serviceWorker')
     Reflect.deleteProperty(document, 'visibilityState')
+    Reflect.deleteProperty(document, 'readyState')
 })
 
 describe('utils/pwa', () => {
@@ -150,13 +155,28 @@ describe('utils/pwa', () => {
         expect(toast).toHaveBeenCalledTimes(1)
     })
 
-    it('首次安装（页面原本不受 SW 控制）不提示刷新', () => {
+    it('首次安装不提示刷新，但同一标签页后续版本接管时正常提示', () => {
         const { container } = stubServiceWorker({ controlled: false })
 
         registerTracked()
+        // 首次安装触发的 controllerchange 不弹提示，但标记为已受控
         container.emit('controllerchange')
-
         expect(toast).not.toHaveBeenCalled()
+
+        // 后续新版本接管时提示一次刷新
+        container.emit('controllerchange')
+        expect(toast).toHaveBeenCalledTimes(1)
+        expect(toast).toHaveBeenCalledWith('info', '发现新版本', '刷新页面后即可使用新版本')
+    })
+
+    it('页面已 complete 时直接注册，无需再等待 load 事件', async () => {
+        const { container, update } = stubServiceWorker({ readyState: 'complete' })
+
+        registerTracked()
+        await flushPromises()
+
+        expect(container.register).toHaveBeenCalledWith('/sw.js', { scope: '/' })
+        expect(update).toHaveBeenCalledTimes(1)
     })
 
     it('调用返回的清理句柄会移除监听并清理定时检查', async () => {

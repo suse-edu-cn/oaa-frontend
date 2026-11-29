@@ -9,15 +9,20 @@ export function registerServiceWorker(): () => void {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return () => {}
 
     const sw = navigator.serviceWorker
-    // 首次安装时 clientsClaim 也会触发 controllerchange，此时页面不受控不需要提示
-    const hadController = Boolean(sw.controller)
+    // 首次安装时 clientsClaim 也会触发 controllerchange，此时页面原本不受控不需要提示；
+    // 接管后更新标记，保证同一标签页后续版本更新能正常提示刷新
+    let hadController = Boolean(sw.controller)
     let notified = false
     let disposed = false
     let intervalId: number | null = null
     let visibilityListener: (() => void) | null = null
 
     const onControllerChange = () => {
-        if (!hadController || notified) return
+        if (!hadController) {
+            hadController = true
+            return
+        }
+        if (notified) return
         notified = true
         setToast('info', '发现新版本', '刷新页面后即可使用新版本')
     }
@@ -46,7 +51,11 @@ export function registerServiceWorker(): () => void {
             })
     }
 
-    window.addEventListener('load', onLoad, { once: true })
+    if (document.readyState === 'complete') {
+        onLoad()
+    } else {
+        window.addEventListener('load', onLoad, { once: true })
+    }
 
     return () => {
         disposed = true
