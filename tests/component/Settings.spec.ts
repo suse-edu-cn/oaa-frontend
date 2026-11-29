@@ -1,5 +1,7 @@
+import { defineComponent, h } from 'vue'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import SettingItem from '@/components/SettingItem.vue'
 import { THEME_STORAGE_KEY } from '@/utils/theme'
 import SettingsView from '@/views/settings/index.vue'
 import { mountWithPrimeVue } from '../helpers/mount'
@@ -55,5 +57,43 @@ describe('views/settings 主题', () => {
 
         expect(trigger.attributes('aria-expanded')).toBe('false')
         expect(wrapper.find('[data-testid="menu"]').exists()).toBe(false)
+    })
+
+    it('多个下拉 SettingItem 各自拥有独立菜单类名，不互相干扰定位', async () => {
+        const Host = defineComponent({
+            name: 'SettingItemPair',
+            setup() {
+                const options = [{ label: '选项A', value: 'a' }]
+                return () =>
+                    h('div', [
+                        h(SettingItem, {
+                            icon: 'pi pi-sun',
+                            label: '第一项',
+                            variant: 'dropdown',
+                            options,
+                            modelValue: 'a',
+                        }),
+                        h(SettingItem, {
+                            icon: 'pi pi-cog',
+                            label: '第二项',
+                            variant: 'dropdown',
+                            options,
+                            modelValue: 'a',
+                        }),
+                    ])
+            },
+        })
+        const wrapper = mountWithPrimeVue(Host)
+        const triggers = wrapper.findAll('button.section.clickable')
+        await triggers[0]!.trigger('click')
+        await triggers[1]!.trigger('click')
+
+        const menus = wrapper.findAll('[data-testid="menu"]')
+        expect(menus).toHaveLength(2)
+        const cls0 = menus[0]!.attributes('class') ?? ''
+        const cls1 = menus[1]!.attributes('class') ?? ''
+        expect(cls0).toContain('setting-item-menu')
+        expect(cls1).toContain('setting-item-menu')
+        expect(cls0).not.toBe(cls1)
     })
 })

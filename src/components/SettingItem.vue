@@ -1,6 +1,6 @@
 <!-- 设置页单项 -->
 <script lang="ts" setup generic="T extends string | number">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, useId } from 'vue'
 import { Menu } from 'primevue'
 import type { MenuItem } from 'primevue/menuitem'
 
@@ -27,6 +27,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 const rootEl = ref<HTMLElement | null>(null)
 const menu = ref<{ toggle: (event: Event) => void } | null>(null)
 const menuOpen = ref(false)
+const menuClass = `setting-item-menu-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 
 const currentLabel = computed(() => props.options.find((option) => option.value === props.modelValue)?.label ?? '')
 
@@ -54,7 +55,7 @@ function onRootClick(event: Event) {
 
 // 统一把弹层贴到整行右边缘
 function syncMenuRight() {
-    const overlay = document.querySelector<HTMLElement>('.p-menu.setting-item-menu')
+    const overlay = document.querySelector<HTMLElement>(`.p-menu.${menuClass}`)
     const trigger = rootEl.value
     if (!overlay || !trigger) return
 
@@ -110,7 +111,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncMenuRight))
         v-if="variant === 'dropdown'"
         ref="menu"
         :model="menuItems"
-        class="setting-item-menu"
+        :class="['setting-item-menu', menuClass]"
         popup
         @show="onMenuShow"
         @hide="onMenuHide"
