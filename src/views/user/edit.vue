@@ -382,7 +382,7 @@ form {
     }
 
     .skeleton-form {
-        flex-direction: column-reverse;
+        flex-direction: column;
         gap: 2rem;
 
         .s-row {

@@ -593,13 +593,6 @@ onMounted(loadApps)
     }
 }
 
-.app-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    align-items: flex-start;
-}
-
 .app-name {
     padding: 0;
     border: 0;
@@ -693,12 +686,6 @@ onMounted(loadApps)
             gap: 2px;
         }
     }
-}
-
-.muted {
-    margin-left: 4px;
-    font-size: 12px;
-    color: var(--p-text-muted-color);
 }
 
 code {

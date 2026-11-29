@@ -41,10 +41,13 @@
     padding: 16px 18px;
 }
 
-a.e-card:hover {
-    color: inherit;
-    transition: all 0.25s ease-in-out;
-    box-shadow: var(--e-shadow-card-hover);
+a.e-card {
+    transition: box-shadow 0.25s ease-in-out;
+
+    &:hover {
+        color: inherit;
+        box-shadow: var(--e-shadow-card-hover);
+    }
 }
 
 // 表格空状态

@@ -724,10 +724,5 @@ onMounted(async () => {
             font-size: 14px;
         }
     }
-
-    .pagination {
-        justify-content: center;
-        flex-wrap: wrap;
-    }
 }
 </style>

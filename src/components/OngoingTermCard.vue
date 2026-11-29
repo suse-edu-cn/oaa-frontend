@@ -100,8 +100,8 @@ onMounted(async () => {
             flex-shrink: 0;
             line-height: 1.7;
             font-size: 13px;
-            color: #fff;
-            background-color: var(--p-emerald-500);
+            color: var(--e-accent-color);
+            background-color: var(--e-accent-soft-strong);
             padding: 0 0.75em;
             border-radius: 14px;
         }

@@ -446,11 +446,11 @@ onBeforeUnmount(() => {
     .add {
         margin-left: auto;
     }
+}
 
-    .row-actions {
-        display: flex;
-        gap: 4px;
-    }
+.row-actions {
+    display: flex;
+    gap: 4px;
 }
 
 .dialog-static {

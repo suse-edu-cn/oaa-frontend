@@ -336,14 +336,6 @@
             color: var(--p-text-muted-color);
             transition: color 0.25s ease;
         }
-
-        .wordmark {
-            margin: 0;
-            font-size: 64px;
-            font-weight: 800;
-            letter-spacing: -2px;
-            line-height: 1.15;
-        }
     }
 }
 
@@ -623,10 +615,6 @@ html.p-dark .home {
 
     .card {
         padding: 28px;
-
-        .wordmark {
-            font-size: 48px;
-        }
     }
 
     .sec-second .card-grid.split {

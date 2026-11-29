@@ -427,6 +427,20 @@ onMounted(async () => {
     gap: 12px;
 }
 
+.status {
+    flex-shrink: 0;
+    font-size: 13px;
+    line-height: 1.6;
+
+    &.active {
+        color: var(--e-accent-color);
+    }
+
+    &.inactive {
+        color: var(--p-text-muted-color);
+    }
+}
+
 @media screen and (max-width: 800px) {
     .filter-bar {
         display: grid;
@@ -466,20 +480,6 @@ onMounted(async () => {
             font-weight: 600;
             line-height: 1.5;
             word-break: break-word;
-        }
-    }
-
-    .status {
-        flex-shrink: 0;
-        font-size: 13px;
-        line-height: 1.6;
-
-        &.active {
-            color: var(--e-accent-color);
-        }
-
-        &.inactive {
-            color: var(--p-text-muted-color);
         }
     }
 
