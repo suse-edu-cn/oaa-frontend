@@ -51,7 +51,7 @@ export default defineConfig(({ command, mode, isSsrBuild }) => {
                 apply: 'build',
                 writeBundle() {
                     if (isSsrBuild) return
-                    const result = spawnSync('node', ['scripts/prerender.mjs', '--mode', mode], {
+                    const result = spawnSync(process.execPath, ['scripts/prerender.mjs', '--mode', mode], {
                         cwd: import.meta.dirname,
                         stdio: 'inherit',
                     })
