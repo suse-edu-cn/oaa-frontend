@@ -11,6 +11,7 @@ vi.mock('@/utils/setToast', () => ({ default: vi.fn() }))
 import { getDepartmentList, getRoleList } from '@/api/org'
 import { useOrgStore } from '@/stores/org'
 import setToast from '@/utils/setToast'
+import { deferred } from '../helpers/deferred'
 import { makeDepartment, makeRole } from '../helpers/factories'
 
 const departmentMock = vi.mocked(getDepartmentList)
@@ -104,5 +105,49 @@ describe('stores/org', () => {
         expect(departmentMock).toHaveBeenCalledTimes(2)
         expect(roleMock).toHaveBeenCalledTimes(2)
         expect(store.departments[0].name).toBe('算法竞赛部')
+    })
+
+    it('并发 ensureLoaded 合并为一次请求，不重复发请求或弹 Toast', async () => {
+        const deptGate = deferred<Awaited<ReturnType<typeof getDepartmentList>>>()
+        const roleGate = deferred<Awaited<ReturnType<typeof getRoleList>>>()
+        departmentMock.mockReturnValue(deptGate.promise)
+        roleMock.mockReturnValue(roleGate.promise)
+        const store = useOrgStore()
+
+        const p1 = store.ensureLoaded()
+        const p2 = store.ensureLoaded()
+        deptGate.resolve({ code: 200, message: 'ok', data: null as never })
+        roleGate.resolve({ code: 200, message: 'ok', data: [makeRole()] })
+        await Promise.all([p1, p2])
+
+        expect(departmentMock).toHaveBeenCalledTimes(1)
+        expect(roleMock).toHaveBeenCalledTimes(1)
+        expect(store.departments).toEqual([])
+        expect(store.roles).toHaveLength(1)
+    })
+
+    it('ensureLoaded 在途时调用 refresh 会发起新请求并丢弃旧响应', async () => {
+        const oldDept = deferred<Awaited<ReturnType<typeof getDepartmentList>>>()
+        const oldRole = deferred<Awaited<ReturnType<typeof getRoleList>>>()
+        const newDept = deferred<Awaited<ReturnType<typeof getDepartmentList>>>()
+        const newRole = deferred<Awaited<ReturnType<typeof getRoleList>>>()
+        departmentMock.mockReturnValueOnce(oldDept.promise).mockReturnValueOnce(newDept.promise)
+        roleMock.mockReturnValueOnce(oldRole.promise).mockReturnValueOnce(newRole.promise)
+        const store = useOrgStore()
+
+        const initial = store.ensureLoaded()
+        const refreshed = store.refresh()
+
+        newDept.resolve({ code: 200, message: 'ok', data: [makeDepartment({ id: 2, name: '新部门' })] })
+        newRole.resolve({ code: 200, message: 'ok', data: [makeRole({ id: 2, name: '新职位' })] })
+        await refreshed
+
+        // 晚到的旧响应不得覆盖新数据
+        oldDept.resolve({ code: 200, message: 'ok', data: [makeDepartment({ id: 1, name: '旧部门' })] })
+        oldRole.resolve({ code: 200, message: 'ok', data: [makeRole({ id: 1, name: '旧职位' })] })
+        await initial
+
+        expect(store.departments[0].name).toBe('新部门')
+        expect(store.roles[0].name).toBe('新职位')
     })
 })

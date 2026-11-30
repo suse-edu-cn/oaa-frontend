@@ -11,17 +11,22 @@ export const useOrgStore = defineStore('org', () => {
     const roles = ref<RoleItem[]>([])
     const loaded = ref(false)
 
-    async function fetchAll(): Promise<boolean> {
+    let inflight: Promise<boolean> | null = null
+    let requestSeq = 0
+
+    async function fetchAll(seq: number): Promise<boolean> {
         const [deptResp, roleResp] = await Promise.all([getDepartmentList(), getRoleList()])
+        // 有更新的刷新请求发出时丢弃旧响应
+        if (seq !== requestSeq) return loaded.value
 
         if (deptResp?.code == 200) {
-            departments.value = deptResp.data
+            departments.value = deptResp.data ?? []
         } else {
             toastApiError('获取部门列表失败', deptResp)
         }
 
         if (roleResp?.code == 200) {
-            roles.value = roleResp.data
+            roles.value = roleResp.data ?? []
         } else {
             toastApiError('获取职位列表失败', roleResp)
         }
@@ -31,14 +36,24 @@ export const useOrgStore = defineStore('org', () => {
         return loaded.value
     }
 
-    /** 首次调用时请求，之后直接复用缓存 */
+    function run(force: boolean): Promise<boolean> {
+        if (!force && loaded.value) return Promise.resolve(true)
+        if (!force && inflight) return inflight
+
+        const seq = ++requestSeq
+        const task = fetchAll(seq).finally(() => {
+            if (inflight === task) inflight = null
+        })
+        inflight = task
+        return task
+    }
+
+    /** 首次调用时请求，并发调用合并为一次，之后直接复用缓存 */
     async function ensureLoaded() {
-        if (!loaded.value) {
-            await fetchAll()
-        }
+        await run(false)
     }
     async function refresh() {
-        await fetchAll()
+        await run(true)
     }
 
     return { departments, roles, loaded, ensureLoaded, refresh }
