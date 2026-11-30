@@ -13,14 +13,16 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { die } from './run.mjs'
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const configPath = resolve(dirname(fileURLToPath(import.meta.url)), 'deploy.local.json')
 const envPath = resolve(root, '.env')
 
-function readProjectEnv() {
+function readProjectEnv(filePath = envPath) {
     const vars = {}
-    if (!existsSync(envPath)) return vars
-    for (const rawLine of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    if (!existsSync(filePath)) return vars
+    for (const rawLine of readFileSync(filePath, 'utf8').split(/\r?\n/)) {
         const line = rawLine.trim()
         if (!line || line.startsWith('#')) continue
         const eq = line.indexOf('=')
@@ -35,14 +37,18 @@ function readProjectEnv() {
     return vars
 }
 
-function readFileConfig() {
-    if (!existsSync(configPath)) return {}
+function readFileConfig(filePath = configPath) {
+    if (!existsSync(filePath)) return {}
+    let parsed
     try {
-        return JSON.parse(readFileSync(configPath, 'utf8'))
-    } catch {
-        console.warn('[load-config] deploy.local.json 解析失败，已忽略')
-        return {}
+        parsed = JSON.parse(readFileSync(filePath, 'utf8'))
+    } catch (error) {
+        die('load-config', `${filePath} 解析失败，请修复 JSON 格式后重试: ${error.message}`)
     }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        die('load-config', `${filePath} 根节点必须是 JSON 对象`)
+    }
+    return parsed
 }
 
 function pick(...values) {
@@ -52,9 +58,9 @@ function pick(...values) {
     return undefined
 }
 
-export function loadDeployConfig() {
-    const file = readFileConfig()
-    const env = readProjectEnv()
+export function loadDeployConfig({ configFile = configPath, envFile = envPath } = {}) {
+    const file = readFileConfig(configFile)
+    const env = readProjectEnv(envFile)
     const object = file.object ?? {}
     const infra = file.infra ?? {}
     const site = typeof file.site === 'string' ? file.site : (file.site?.url ?? undefined)

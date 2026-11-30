@@ -17,6 +17,7 @@ import { die, hasCommand, runBuild } from './run.mjs'
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..', '..')
 const noBuild = process.argv.includes('--no-build')
+const force = process.argv.includes('--force')
 const cfg = loadDeployConfig()
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
 
@@ -43,10 +44,10 @@ function preflight() {
     if (!hasCommand('mc')) die('deploy', '未找到命令: mc')
 }
 
-function runNode(script) {
+function runNode(script, args = []) {
     const scriptPath = resolve(here, script)
     if (!existsSync(scriptPath)) die('deploy', `缺少步骤脚本 ${script}`)
-    const result = spawnSync(process.execPath, [scriptPath], { stdio: 'inherit', cwd: root })
+    const result = spawnSync(process.execPath, [scriptPath, ...args], { stdio: 'inherit', cwd: root })
     if (result.error) die('deploy', `无法执行 ${script}: ${result.error.message}`)
     if (result.status !== 0) die('deploy', `${script} 失败，退出码 ${result.status ?? 'null'}`)
 }
@@ -64,7 +65,7 @@ if (noBuild) {
 
 // 校验只读，先跑，便于提前发现 dist 与版本号不一致
 runNode('validate-dist.mjs')
-runNode('upload-oss.mjs')
+runNode('upload-oss.mjs', force ? ['--force'] : [])
 runNode('deploy-nginx.mjs')
 runNode('post-deploy-check.mjs')
 
