@@ -125,9 +125,10 @@ router.beforeEach(async (to) => {
     return authGuard(to)
 })
 
-router.afterEach((to) => {
+router.afterEach((to, _from, failure) => {
     if (import.meta.env.SSR) return
     NProgress.done()
+    if (failure) return
     document.title = to.meta.title ? `${to.meta.title} - 青蟹` : '青蟹'
 })
 

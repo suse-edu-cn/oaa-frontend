@@ -13,8 +13,16 @@ beforeEach(() => {
 })
 
 describe('utils/apiError', () => {
-    it('undefined 视为网络失败并使用兜底文案', () => {
+    it('undefined 或非 JSON / 缺少数字 code 的错误体视为网络失败并使用兜底文案', () => {
         expect(toApiFailure()).toEqual({ kind: 'network', message: UNKNOWN_ERROR })
+        expect(toApiFailure('<html>502 Bad Gateway</html>' as never)).toEqual({
+            kind: 'network',
+            message: UNKNOWN_ERROR,
+        })
+        expect(toApiFailure({ message: 'oops' } as never)).toEqual({
+            kind: 'network',
+            message: UNKNOWN_ERROR,
+        })
     })
 
     it('后端响应保留 code 与 message', () => {
