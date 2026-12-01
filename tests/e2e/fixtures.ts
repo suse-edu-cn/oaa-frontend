@@ -462,10 +462,16 @@ export const test = base.extend<E2EFixtures>({
         await page.route(/^https:\/\/obj(?:\.in)?\.suseoaa\.com\//, (route) =>
             route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL_PNG })
         )
-        // E2E 拦截外部镜像源字体 / 图标样式，避免 CI 跨区请求造成慢或偶发超时
-        await page.route(/^https:\/\/registry\.npmmirror\.com\//, (route) =>
-            route.fulfill({ status: 200, contentType: 'text/css', body: '' })
-        )
+        // E2E 拦截外部镜像源字体 / 图标样式 / KaTeX 脚本，避免 CI 跨区请求造成慢或偶发超时
+        await page.route(/^https:\/\/registry\.npmmirror\.com\//, (route) => {
+            const isScript = route.request().url().endsWith('.js')
+            return route.fulfill({
+                status: 200,
+                contentType: isScript ? 'application/javascript' : 'text/css',
+                headers: { 'access-control-allow-origin': '*' },
+                body: '',
+            })
+        })
         await use(api)
 
         // 未 mock 的接口一律 404，测试结束时兜底报错，避免悄悄穿透到开发代理

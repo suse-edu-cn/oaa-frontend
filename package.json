@@ -41,7 +41,6 @@
         "cropperjs": "^1.7.0",
         "highlight.js": "^11.12.0",
         "js-cookie": "^3.0.8",
-        "katex": "^0.19.1",
         "md-editor-v3": "^7.1.2",
         "modern-normalize": "^3.0.1",
         "nprogress": "^0.2.0",

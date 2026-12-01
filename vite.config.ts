@@ -197,6 +197,16 @@ export default defineConfig(({ command, mode, isSsrBuild }) => {
                                 cacheableResponse: { statuses: [200] },
                             },
                         },
+                        {
+                            // KaTeX 等带版本号的镜像脚本按不可变资源长缓存
+                            urlPattern: /^https:\/\/registry\.npmmirror\.com\/.*\.js$/,
+                            handler: 'CacheFirst',
+                            options: {
+                                cacheName: 'cdn-scripts',
+                                expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                                cacheableResponse: { statuses: [200] },
+                            },
+                        },
                     ],
                 },
             }),
@@ -233,11 +243,6 @@ export default defineConfig(({ command, mode, isSsrBuild }) => {
                                           priority: 30,
                                       },
                                       {
-                                          name: 'katex',
-                                          test: /[\\/]node_modules[\\/]katex[\\/]/,
-                                          priority: 25,
-                                      },
-                                      {
                                           name: 'hljs',
                                           test: /[\\/]node_modules[\\/]highlight\.js[\\/]/,
                                           priority: 25,
@@ -258,9 +263,30 @@ export default defineConfig(({ command, mode, isSsrBuild }) => {
                                           priority: 20,
                                       },
                                       {
+                                          name: 'codemirror-legacy',
+                                          test: /[\\/]node_modules[\\/]@codemirror[\\/]legacy-modes[\\/]/,
+                                          priority: 20,
+                                      },
+                                      {
                                           name: 'md-editor',
                                           test: /[\\/]node_modules[\\/](?:md-editor-v3|markdown-it|@vavt|xss|medium-zoom|@lucide[\\/]vue|screenfull)[\\/]/,
                                           priority: 20,
+                                      },
+                                      {
+                                          name: 'primevue-ui',
+                                          test: /[\\/]node_modules[\\/](?:@primevue[\\/](?:forms|core[\\/]base(?:input|editableholder)|icons[\\/](?:chevronleft|chevronright|minus|spinner|eye|eyeslash))|(?:primevue|@primeuix[\\/]styles[\\/]dist)[\\/](?:badge|button|checkbox|dialog|iconfield|inputicon|inputtext|message|password|tab|tablist|tabpanel|tabpanels|tabs|tag|textarea|toggleswitch))[\\/]/,
+                                          priority: 15,
+                                      },
+                                      {
+                                          name: 'app-shared',
+                                          // 排除入口已引用的 auth/user/request/setToast 以及带 zod 的校验模块，避免污染首页预加载
+                                          test: /[\\/]src[\\/](?:api[\\/](?:announcement|app|application|interview|oauth|org|term)\.ts|stores[\\/](?:org|term)\.ts|utils[\\/](?:apiError|date|download|oss|redirect|uploader|uriConverter)\.ts)/,
+                                          priority: 15,
+                                      },
+                                      {
+                                          name: 'error-pages',
+                                          test: /[\\/]src[\\/](?:views[\\/]error[\\/](?:403|404)\.vue|components[\\/]ErrorPage\.vue)/,
+                                          priority: 15,
                                       },
                                   ],
                               },
