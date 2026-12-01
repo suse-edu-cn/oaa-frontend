@@ -1,9 +1,10 @@
-import { createApp } from 'vue'
+import { createApp, createSSRApp } from 'vue'
 import { createPinia } from 'pinia'
 import router from '@/router'
 import { initAuthStore } from '@/utils/initAuthStore'
 import { registerServiceWorker } from '@/utils/pwa'
 import { configureRequestAuth } from '@/utils/request'
+import { readSession } from '@/utils/session'
 import setToast from '@/utils/setToast'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -14,7 +15,13 @@ import ToastService from 'primevue/toastservice'
 
 import App from './App.vue'
 
-const app = createApp(App)
+// 仅在未登录访问预渲染首页且 #app 存在预渲染 DOM 时复用水合，避免整棵 DOM 重建；
+// 已登录访问首页（Header 需切换骨架/头像）或其它 SPA fallback 路由走客户端重建。
+const mountTarget = document.getElementById('app')
+const isHomePath = window.location.pathname === '/' || window.location.pathname === '/index.html'
+const shouldHydrate = Boolean(isHomePath && !readSession().token && mountTarget?.hasChildNodes())
+
+const app = shouldHydrate ? createSSRApp(App) : createApp(App)
 const pinia = createPinia()
 
 // 请求层不直接依赖 router，由入口注入跳转与提示，避免模块循环
@@ -48,7 +55,14 @@ initAuthStore()
 
 if (import.meta.env.PROD) registerServiceWorker()
 
-app.mount('#app')
+if (shouldHydrate) {
+    // 等待路由就绪后再水合，确保 <RouterView> 与预渲染首页节点树一致
+    void router.isReady().then(() => {
+        app.mount('#app')
+    })
+} else {
+    app.mount('#app')
+}
 
 console.log(
     `%coaa-frontend%cv${__BUILD_INFO__.version}`,
