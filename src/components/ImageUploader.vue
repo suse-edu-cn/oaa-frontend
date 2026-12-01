@@ -1,11 +1,17 @@
 <!-- 图片选择与上传：预览、遮罩、可选裁剪、上传中状态 -->
 <script lang="ts" setup>
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 
 import { uploadImage } from '@/utils/uploader'
-import ImageCropper from '@/components/ImageCropper.vue'
 
+import type ImageCropperComponent from '@/components/ImageCropper.vue'
 import type { UploadResponse } from '@/types'
+
+// 仅在启用裁剪时按需加载裁剪器与 cropperjs
+const ImageCropper = Object.assign(
+    defineAsyncComponent(() => import('@/components/ImageCropper.vue')),
+    { name: 'ImageCropper' }
+)
 
 const props = withDefaults(
     defineProps<{
@@ -43,17 +49,29 @@ const emit = defineEmits<{ uploaded: [value: UploadResponse] }>()
 defineOptions({ inheritAttrs: false })
 
 const fileInput = ref<HTMLInputElement | null>(null)
-const cropperRef = ref<InstanceType<typeof ImageCropper> | null>(null)
+const cropperRef = ref<InstanceType<typeof ImageCropperComponent> | null>(null)
+const pendingOpenCropper = ref(false)
 const uploading = ref(false)
 let uploadSeq = 0
 
 // 上传加载状态
 const showSpinner = computed(() => uploading.value && !props.cropper)
 
+watch(cropperRef, (instance) => {
+    if (instance && pendingOpenCropper.value) {
+        pendingOpenCropper.value = false
+        instance.open()
+    }
+})
+
 function openPicker() {
     if (uploading.value) return
     if (props.cropper) {
-        cropperRef.value?.open()
+        if (cropperRef.value) {
+            cropperRef.value.open()
+        } else {
+            pendingOpenCropper.value = true
+        }
         return
     }
     fileInput.value?.click()

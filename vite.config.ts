@@ -27,6 +27,55 @@ try {
     console.warn('无法获取 git 版本信息')
 }
 
+// 裁剪 @codemirror/language-data 的冷门语言定义
+const CODEMIRROR_ALLOWED_LANGUAGES = new Set([
+    'C',
+    'C++',
+    'CSS',
+    'diff',
+    'Go',
+    'HTML',
+    'Java',
+    'JavaScript',
+    'JSON',
+    'JSX',
+    'LESS',
+    'Markdown',
+    'Python',
+    'Rust',
+    'Shell',
+    'SQL',
+    'TSX',
+    'TypeScript',
+    'Vue',
+    'XML',
+    'YAML',
+])
+function slimCodemirrorLanguages() {
+    return {
+        name: 'slim-codemirror-languages',
+        apply: 'build' as const,
+        transform(code: string, id: string) {
+            const normalized = id.replace(/\\/g, '/')
+            if (!normalized.endsWith('/@codemirror/language-data/dist/index.js')) return null
+            const arrayMatch = code.match(/(const\s+languages\s*=\s*\[)([\s\S]*?)(\n\];)/)
+            if (!arrayMatch) return null
+            const entries = arrayMatch[2].match(/(?:\/\*@__PURE__\*\/)?LanguageDescription\.of\(\{[\s\S]*?\n {4}\}\)/g)
+            if (!entries?.length) return null
+            const kept = entries.filter((entry) => {
+                const name = entry.match(/name:\s*["']([^"']+)["']/)?.[1]
+                return Boolean(name && CODEMIRROR_ALLOWED_LANGUAGES.has(name))
+            })
+            if (!kept.length) return null
+            const replaced = code.replace(
+                arrayMatch[0],
+                () => `${arrayMatch[1]}\n    ${kept.join(',\n    ')}${arrayMatch[3]}`
+            )
+            return { code: replaced, map: null }
+        },
+    }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode, isSsrBuild }) => {
     const env = loadEnv(mode, import.meta.dirname, '')
@@ -45,6 +94,7 @@ export default defineConfig(({ command, mode, isSsrBuild }) => {
         base: ossBase,
         plugins: [
             vue(),
+            slimCodemirrorLanguages(),
             // SSG 需要生成 sw.js 之前注入 dist/index.html
             {
                 name: 'ssg-prerender-home',
@@ -163,12 +213,58 @@ export default defineConfig(({ command, mode, isSsrBuild }) => {
         },
         build: {
             assetsInlineLimit: 6144,
-            rollupOptions: {
+            rolldownOptions: {
                 output: {
                     assetFileNames: '_oaa/[name]-[hash].[ext]',
                     chunkFileNames: '_oaa/[name]-[hash].js',
                     entryFileNames: '_oaa/[name]-[hash].js',
                     minifyInternalExports: true,
+                    ...(isSsrBuild
+                        ? {}
+                        : {
+                              codeSplitting: {
+                                  // 只按正则归组，不递归吞入 vite/preload-helper 等跨模块公共依赖，
+                                  // 避免首页入口意外预加载懒加载编辑器分片
+                                  includeDependenciesRecursively: false,
+                                  groups: [
+                                      {
+                                          name: 'vue-vendor',
+                                          test: /[\\/]node_modules[\\/](?:vue|@vue|vue-router|pinia)[\\/]/,
+                                          priority: 30,
+                                      },
+                                      {
+                                          name: 'katex',
+                                          test: /[\\/]node_modules[\\/]katex[\\/]/,
+                                          priority: 25,
+                                      },
+                                      {
+                                          name: 'hljs',
+                                          test: /[\\/]node_modules[\\/]highlight\.js[\\/]/,
+                                          priority: 25,
+                                      },
+                                      {
+                                          name: 'cropper',
+                                          test: /[\\/]node_modules[\\/]cropperjs[\\/]/,
+                                          priority: 25,
+                                      },
+                                      {
+                                          name: 'codemirror-view',
+                                          test: /[\\/]node_modules[\\/]@codemirror[\\/](?:state|view)[\\/]/,
+                                          priority: 22,
+                                      },
+                                      {
+                                          name: 'codemirror-lang',
+                                          test: /[\\/]node_modules[\\/](?:codemirror|@codemirror[\\/](?:language|commands|autocomplete|search|lint|lang-markdown|language-data)|@lezer[\\/](?:common|highlight|lr|markdown))[\\/]/,
+                                          priority: 20,
+                                      },
+                                      {
+                                          name: 'md-editor',
+                                          test: /[\\/]node_modules[\\/](?:md-editor-v3|markdown-it|@vavt|xss|medium-zoom|@lucide[\\/]vue|screenfull)[\\/]/,
+                                          priority: 20,
+                                      },
+                                  ],
+                              },
+                          }),
                 },
             },
         },
