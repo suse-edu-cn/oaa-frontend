@@ -150,8 +150,13 @@ export default defineConfig(({ command, mode, isSsrBuild }) => {
                     navigateFallback: null,
                     runtimeCaching: [
                         {
-                            // 导航网络优先，在线时永远拿最新 HTML，离线时回退
-                            urlPattern: ({ request }) => request.mode === 'navigate',
+                            // 仅缓存同源前端页面导航
+                            // 注：generateSW 会序列化此函数到 sw.js，禁止闭包引用外部变量
+                            urlPattern: ({ request, url, sameOrigin }) =>
+                                request.mode === 'navigate' &&
+                                sameOrigin &&
+                                url.pathname !== '/v2' &&
+                                !url.pathname.startsWith('/v2/'),
                             handler: 'NetworkFirst',
                             options: {
                                 cacheName: 'pages',
