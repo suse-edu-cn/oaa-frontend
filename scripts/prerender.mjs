@@ -31,7 +31,7 @@ export function injectPrerenderedHtml(shell, homeHtml) {
     if (!shell.includes(APP_PLACEHOLDER)) {
         throw new Error(`dist/index.html 中未找到 ${APP_PLACEHOLDER}，注入中止`)
     }
-    const guard = `<script>if(location.pathname!=='/'&&location.pathname!=='/index.html'){var a=document.getElementById('app');if(a)a.innerHTML='';}</script>`
+    const guard = `<script>if(location.pathname!=='/'){var a=document.getElementById('app');if(a)a.innerHTML='';}</script>`
     // 使用函数回调避免 homeHtml 中的 $&、$$、$' 等被 String.prototype.replace 误解析
     return shell.replace(APP_PLACEHOLDER, () => `<div id="app">${homeHtml}</div>${guard}`)
 }

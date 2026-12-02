@@ -54,6 +54,8 @@ describe('scripts/prerender.mjs', () => {
         const result = injectPrerenderedHtml(shell, homeHtml)
 
         expect(result).toContain(`<div id="app">${homeHtml}</div><script>`)
+        expect(result).toContain("location.pathname!=='/'")
+        expect(result).not.toContain('/index.html')
     })
 
     it('缺少 #app 占位符时抛出错误', () => {
