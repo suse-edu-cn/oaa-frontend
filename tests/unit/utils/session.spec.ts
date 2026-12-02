@@ -31,6 +31,33 @@ describe('utils/session', () => {
         expect(Cookies.get('refresh_token')).toBeUndefined()
     })
 
+    it('按当前页面协议设置 cookie 的 secure 标志（HTTPS 启用，HTTP 关闭）', () => {
+        const setSpy = vi.spyOn(Cookies, 'set')
+        const originalLocation = window.location
+
+        try {
+            vi.stubGlobal('location', { protocol: 'https:' })
+            saveTokens({ token: 't1', refreshToken: 'r1' })
+            expect(setSpy).toHaveBeenCalledWith(
+                'token',
+                't1',
+                expect.objectContaining({ secure: true, sameSite: 'Lax', path: '/' })
+            )
+
+            setSpy.mockClear()
+            vi.stubGlobal('location', { protocol: 'http:' })
+            saveTokens({ token: 't2', refreshToken: 'r2' })
+            expect(setSpy).toHaveBeenCalledWith(
+                'token',
+                't2',
+                expect.objectContaining({ secure: false, sameSite: 'Lax', path: '/' })
+            )
+        } finally {
+            vi.stubGlobal('location', originalLocation)
+            setSpy.mockRestore()
+        }
+    })
+
     it('SSR 没有 document 时不读写 cookie', () => {
         vi.stubGlobal('document', undefined)
         try {
