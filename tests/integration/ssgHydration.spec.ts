@@ -1,35 +1,12 @@
 import { createPinia } from 'pinia'
 import { createSSRApp } from 'vue'
-import { renderToString } from 'vue/server-renderer'
-import { createMemoryHistory, createRouter } from 'vue-router'
-import PrimeVue from 'primevue/config'
-import { Tooltip } from 'primevue'
-import ToastService from 'primevue/toastservice'
-import Aura from '@primeuix/themes/aura'
+import { createMemoryHistory } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import App from '@/App.vue'
-import HomeView from '@/views/home/index.vue'
-
-function createHomeRouter() {
-    return createRouter({
-        history: createMemoryHistory(),
-        routes: [
-            { path: '/', component: HomeView, meta: { requiresAuth: false } },
-            { path: '/auth', component: { template: '<div />' }, meta: { requiresAuth: false } },
-        ],
-    })
-}
-
-function setupApp(router: ReturnType<typeof createHomeRouter>) {
-    const app = createSSRApp(App)
-    app.use(createPinia())
-    app.use(PrimeVue, { theme: { preset: Aura, options: { darkModeSelector: '.p-dark' } } })
-    app.directive('tooltip', Tooltip)
-    app.use(ToastService)
-    app.use(router)
-    return app
-}
+import { registerAppPlugins, shouldHydrateHome } from '@/appPlugins'
+import { render } from '@/entry-ssg'
+import { createAppRouter } from '@/router'
 
 afterEach(() => {
     vi.restoreAllMocks()
@@ -37,12 +14,8 @@ afterEach(() => {
 })
 
 describe('SSG 首页水合一致性', () => {
-    it('未登录首页 SSR 产物可由 createSSRApp 无警告原地水合，且复用原有主节点', async () => {
-        const ssrRouter = createHomeRouter()
-        const ssrApp = setupApp(ssrRouter)
-        await ssrRouter.push('/')
-        await ssrRouter.isReady()
-        const html = await renderToString(ssrApp)
+    it('真实 entry-ssg 产物可由 createSSRApp + 真实路由无警告原地水合，且复用原有主节点', async () => {
+        const html = await render()
 
         const container = document.createElement('div')
         container.id = 'app'
@@ -54,13 +27,15 @@ describe('SSG 首页水合一致性', () => {
 
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-        const clientRouter = createHomeRouter()
-        const clientApp = setupApp(clientRouter)
+        const clientApp = createSSRApp(App)
+        const clientRouter = createAppRouter(createMemoryHistory())
+        clientApp.use(createPinia())
+        registerAppPlugins(clientApp)
+        clientApp.use(clientRouter)
         await clientRouter.push('/')
         await clientRouter.isReady()
         clientApp.mount(container)
 
-        // 原地水合复用了服务端生成的 <main> 节点，且未产生 Vue hydration mismatch 警告
         expect(container.querySelector('main')).toBe(preRenderedMain)
         const hydrationWarnings = warnSpy.mock.calls.filter((args) =>
             args.some((arg) => typeof arg === 'string' && arg.toLowerCase().includes('hydrat'))
@@ -68,5 +43,23 @@ describe('SSG 首页水合一致性', () => {
         expect(hydrationWarnings).toEqual([])
 
         clientApp.unmount()
+    })
+
+    it('仅在未登录访问 "/" 且 #app 有预渲染子节点时启用水合，/index.html 不触发水合且路由重定向至 "/"', async () => {
+        const populated = document.createElement('div')
+        populated.innerHTML = '<main></main>'
+        const empty = document.createElement('div')
+
+        expect(shouldHydrateHome('/', false, populated)).toBe(true)
+        expect(shouldHydrateHome('/index.html', false, populated)).toBe(false)
+        expect(shouldHydrateHome('/', true, populated)).toBe(false)
+        expect(shouldHydrateHome('/', false, empty)).toBe(false)
+        expect(shouldHydrateHome('/user', false, populated)).toBe(false)
+
+        const router = createAppRouter(createMemoryHistory())
+        createSSRApp(App).use(createPinia()).use(router)
+        await router.push('/index.html')
+        await router.isReady()
+        expect(router.currentRoute.value.path).toBe('/')
     })
 })

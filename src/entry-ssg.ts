@@ -2,21 +2,18 @@
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createPinia } from 'pinia'
-import PrimeVue from 'primevue/config'
-import { Tooltip } from 'primevue'
-import ToastService from 'primevue/toastservice'
-import Aura from '@primeuix/themes/aura'
+import { createMemoryHistory } from 'vue-router'
 
 import App from './App.vue'
-import router from './router'
+import { registerAppPlugins } from './appPlugins'
+import { createAppRouter } from './router'
 
 export async function render(): Promise<string> {
     const app = createSSRApp(App)
+    const router = createAppRouter(createMemoryHistory())
 
     app.use(createPinia())
-    app.use(PrimeVue, { theme: { preset: Aura, options: { darkModeSelector: '.p-dark' } } })
-    app.directive('tooltip', Tooltip)
-    app.use(ToastService)
+    registerAppPlugins(app)
     app.use(router)
 
     // 预渲染首页
