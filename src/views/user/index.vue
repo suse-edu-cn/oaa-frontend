@@ -107,9 +107,13 @@ onMounted(loadUserInfo)
                     <div class="pi pi-users">&nbsp;{{ authStore.userInfo.student_id }}</div>
                 </span>
                 <span class="grow"></span>
-                <router-link to="/user/edit">
-                    <Button label="编辑个人信息" icon="pi pi-pencil" severity="secondary" />
-                </router-link>
+                <Button
+                    as="router-link"
+                    to="/user/edit"
+                    label="编辑个人信息"
+                    icon="pi pi-pencil"
+                    severity="secondary"
+                />
             </div>
         </div>
     </div>

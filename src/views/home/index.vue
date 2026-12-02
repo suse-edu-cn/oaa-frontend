@@ -16,11 +16,13 @@
             <!-- 第一屏 标题 -->
             <div class="sec-first">
                 <div class="left">
-                    <h1>Let's</h1>
                     <h1>
-                        <span class="accent">Build</span>
-                        <span> Here</span>
-                        <span class="cursor"></span>
+                        <span class="line">Let's</span>
+                        <span class="line">
+                            <span class="accent">Build</span>
+                            <span> Here</span>
+                            <span class="cursor" aria-hidden="true"></span>
+                        </span>
                     </h1>
                     <div class="links">
                         <span>
@@ -372,6 +374,10 @@ html.p-dark .home {
             margin: 0;
             font-size: var(--title-font-size);
             letter-spacing: -3.5px;
+
+            .line {
+                display: block;
+            }
         }
 
         .accent {
@@ -574,8 +580,16 @@ html.p-dark .home {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .home .bg-blobs span {
+    .home .bg-blobs span,
+    .home .sec-first .left .cursor {
         animation: none;
+    }
+
+    .home .card,
+    .home .card p,
+    .home .sec-first .links a,
+    .home .sec-first .links a i {
+        transition: none;
     }
 }
 

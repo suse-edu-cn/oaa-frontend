@@ -289,8 +289,20 @@ onMounted(async () => {
             </Column>
             <Column>
                 <template #body="{ data }">
-                    <Button icon="pi pi-pencil" severity="secondary" text @click="openEdit(data as TermInfo)" />
-                    <Button icon="pi pi-trash" severity="danger" text @click="openDelete(data as TermInfo)" />
+                    <Button
+                        icon="pi pi-pencil"
+                        severity="secondary"
+                        text
+                        :aria-label="`编辑活动周期 ${(data as TermInfo).title}`"
+                        @click="openEdit(data as TermInfo)"
+                    />
+                    <Button
+                        icon="pi pi-trash"
+                        severity="danger"
+                        text
+                        :aria-label="`删除活动周期 ${(data as TermInfo).title}`"
+                        @click="openDelete(data as TermInfo)"
+                    />
                 </template>
             </Column>
         </DataTable>

@@ -53,12 +53,10 @@ onMounted(() => {
         <OngoingTermCard />
 
         <div class="action-bar">
-            <router-link to="/apply/new" class="link">
-                <Button>
-                    <i class="pi pi-plus icon"></i>
-                    添加新申请
-                </Button>
-            </router-link>
+            <Button as="router-link" to="/apply/new" class="link">
+                <i class="pi pi-plus icon" aria-hidden="true"></i>
+                添加新申请
+            </Button>
         </div>
 
         <div v-if="loading" class="skeleton-list">

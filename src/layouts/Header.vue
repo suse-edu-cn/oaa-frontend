@@ -195,6 +195,11 @@ header {
         &:active {
             background-color: var(--e-surface-hover);
         }
+
+        &:focus-visible {
+            outline: 2px solid var(--e-color-theme);
+            outline-offset: 2px;
+        }
     }
 
     .right {

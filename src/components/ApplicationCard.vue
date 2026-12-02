@@ -1,5 +1,6 @@
 <!-- 更新换届申请信息卡片 -->
 <script lang="ts" setup>
+import { useId } from 'vue'
 import { Button, Card, Tag } from 'primevue'
 
 import { useOrgStore } from '@/stores/org'
@@ -24,8 +25,17 @@ const emit = defineEmits<{
 
 const orgStore = useOrgStore()
 const termStore = useTermStore()
+const tooltipDescId = `${useId()}-status-tip`
 const tooltip =
     '当前录取状态，“待定”意为当前录取工作尚未开始，请耐心等待。录取完成结果共有 4 种：录取第一志愿、录取第二志愿、已调剂、未通过。'
+
+// PrimeVue v-tooltip.top 默认只监听 hover；键盘聚焦/失焦时桥接事件以兼顾键盘用户
+function onTooltipFocus(event: FocusEvent) {
+    event.currentTarget?.dispatchEvent(new MouseEvent('mouseenter'))
+}
+function onTooltipBlur(event: Event) {
+    event.currentTarget?.dispatchEvent(new MouseEvent('mouseleave'))
+}
 
 // 部门 or 职位 id 反查名称
 function getOrgText(ref: OrgRef | null) {
@@ -88,14 +98,20 @@ function getDecisionClass(decision: string) {
                             <span :class="['status', getDecisionClass(application.decision)]">
                                 {{ application.decision || '—' }}
                             </span>
-                            <i
+                            <button
                                 v-if="!reviewMode"
-                                class="pi pi-info-circle"
-                                role="img"
-                                tabindex="0"
+                                type="button"
+                                class="status-info"
                                 aria-label="录取状态说明"
+                                :aria-describedby="tooltipDescId"
                                 v-tooltip.top="{ value: tooltip, class: 'apply-tooltip' }"
-                            ></i>
+                                @focus="onTooltipFocus"
+                                @blur="onTooltipBlur"
+                                @keydown.esc="onTooltipBlur"
+                            >
+                                <i class="pi pi-info-circle" aria-hidden="true"></i>
+                            </button>
+                            <span v-if="!reviewMode" :id="tooltipDescId" class="sr-only">{{ tooltip }}</span>
                         </div>
                         <div class="field">
                             <span class="field-label">班级</span><span>{{ application.major_class || '—' }}</span>
@@ -238,8 +254,33 @@ function getDecisionClass(decision: string) {
                     color: var(--p-text-muted-color);
                 }
 
-                i {
-                    transform: translateY(25%); // 图标在每一项居中
+                .status-info {
+                    display: inline-flex;
+                    align-items: center;
+                    padding: 0;
+                    border: none;
+                    background: none;
+                    color: inherit;
+                    font: inherit;
+                    cursor: pointer;
+
+                    &:focus-visible {
+                        outline: 2px solid var(--e-color-theme);
+                        outline-offset: 2px;
+                        border-radius: 50%;
+                    }
+                }
+
+                .sr-only {
+                    position: absolute;
+                    width: 1px;
+                    height: 1px;
+                    padding: 0;
+                    margin: -1px;
+                    overflow: hidden;
+                    clip-path: inset(50%);
+                    white-space: nowrap;
+                    border: 0;
                 }
             }
         }

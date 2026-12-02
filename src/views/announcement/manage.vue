@@ -131,9 +131,14 @@ onBeforeUnmount(() => {
                 placeholder="全部部门"
                 show-clear
             />
-            <router-link v-if="canManage" to="/announcement/new" class="new-link">
-                <Button label="新建公告" icon="pi pi-plus" />
-            </router-link>
+            <Button
+                v-if="canManage"
+                as="router-link"
+                to="/announcement/new"
+                label="新建公告"
+                icon="pi pi-plus"
+                class="new-link"
+            />
         </div>
 
         <Tabs v-if="canManage" v-model:value="activeTab" class="status-tabs">
@@ -190,8 +195,20 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
                     <div v-if="canManage" class="actions">
-                        <Button icon="pi pi-pencil" severity="secondary" text @click="openEdit(a)" />
-                        <Button icon="pi pi-trash" severity="danger" text @click="openDelete(a)" />
+                        <Button
+                            icon="pi pi-pencil"
+                            severity="secondary"
+                            text
+                            :aria-label="`编辑公告 ${a.title}`"
+                            @click="openEdit(a)"
+                        />
+                        <Button
+                            icon="pi pi-trash"
+                            severity="danger"
+                            text
+                            :aria-label="`删除公告 ${a.title}`"
+                            @click="openDelete(a)"
+                        />
                     </div>
                 </div>
             </template>
@@ -299,11 +316,7 @@ onBeforeUnmount(() => {
             width: 100%;
             margin-left: 0;
             margin-top: 4px;
-
-            .p-button {
-                width: 100%;
-                justify-content: center;
-            }
+            justify-content: center;
         }
     }
 

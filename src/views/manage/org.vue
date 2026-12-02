@@ -208,7 +208,13 @@ onMounted(async () => {
             </Column>
             <Column header="操作">
                 <template #body="{ data }">
-                    <Button icon="pi pi-pencil" severity="secondary" text @click="openDeptEdit(data)" />
+                    <Button
+                        icon="pi pi-pencil"
+                        severity="secondary"
+                        text
+                        :aria-label="`编辑部门 ${data.name}`"
+                        @click="openDeptEdit(data)"
+                    />
                 </template>
             </Column>
         </DataTable>
@@ -235,7 +241,13 @@ onMounted(async () => {
             </Column>
             <Column header="操作">
                 <template #body="{ data }">
-                    <Button icon="pi pi-pencil" severity="secondary" text @click="openRoleEdit(data)" />
+                    <Button
+                        icon="pi pi-pencil"
+                        severity="secondary"
+                        text
+                        :aria-label="`编辑职位 ${data.name}`"
+                        @click="openRoleEdit(data)"
+                    />
                 </template>
             </Column>
         </DataTable>

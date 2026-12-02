@@ -214,7 +214,13 @@ onMounted(async () => {
                             <span class="sub">昵称：{{ u.username }}</span>
                             <span class="sub">学号：{{ u.student_id }}</span>
                         </div>
-                        <Button icon="pi pi-trash" severity="danger" text @click="openDelete(u)" />
+                        <Button
+                            icon="pi pi-trash"
+                            severity="danger"
+                            text
+                            :aria-label="`删除用户 ${u.name}`"
+                            @click="openDelete(u)"
+                        />
                     </div>
                     <div class="user-field">
                         <label :for="`dept-${u.user_id}`">部门</label>
@@ -332,7 +338,13 @@ onMounted(async () => {
             </Column>
             <Column header="">
                 <template #body="{ data }">
-                    <Button icon="pi pi-trash" severity="danger" text @click="openDelete(data as UserInfo)" />
+                    <Button
+                        icon="pi pi-trash"
+                        severity="danger"
+                        text
+                        :aria-label="`删除用户 ${(data as UserInfo).name}`"
+                        @click="openDelete(data as UserInfo)"
+                    />
                 </template>
             </Column>
         </DataTable>

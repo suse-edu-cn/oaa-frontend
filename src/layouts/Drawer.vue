@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Menu } from 'primevue'
 import type { MenuItem } from 'primevue/menuitem'
@@ -165,13 +165,66 @@ function filterByLevel(items: DrawerItem[]): DrawerItem[] {
 
 const links = computed(() => filterByLevel(menuGroups))
 
-// 移动端抽屉按 Esc 收起
+const closeButtonRef = ref<HTMLButtonElement | null>(null)
+let previousFocus: HTMLElement | null = null
+
+function getDrawerElement(): HTMLElement | null {
+    return closeButtonRef.value?.closest('.drawer') ?? null
+}
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+    return Array.from(
+        container.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')
+    ).filter((el) => el.offsetParent !== null || el === document.activeElement)
+}
+
+watch(
+    () => props.mobileOpen,
+    async (open) => {
+        if (typeof document === 'undefined') return
+        if (open) {
+            previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+            await nextTick()
+            closeButtonRef.value?.focus()
+            return
+        }
+        const drawer = getDrawerElement()
+        const active = document.activeElement
+        if (previousFocus?.isConnected && (!active || active === document.body || drawer?.contains(active))) {
+            previousFocus.focus()
+        }
+        previousFocus = null
+    }
+)
+
+// 移动端抽屉按 Esc 收起，Tab 循环锁定在抽屉内
 function onKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && props.mobileOpen) emit('close')
+    if (!props.mobileOpen) return
+    if (event.key === 'Escape') {
+        emit('close')
+        return
+    }
+    if (event.key !== 'Tab') return
+    const drawer = getDrawerElement()
+    if (!drawer) return
+    const focusables = getFocusableElements(drawer)
+    if (!focusables.length) return
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+    }
 }
 
 onMounted(() => document.addEventListener('keydown', onKeydown))
-onUnmounted(() => document.removeEventListener('keydown', onKeydown))
+onUnmounted(() => {
+    document.removeEventListener('keydown', onKeydown)
+    previousFocus = null
+})
 </script>
 
 <template>
@@ -179,7 +232,13 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
         <template #start>
             <div class="header">
                 <span>青蟹 工作台</span>
-                <button type="button" class="close" aria-label="关闭导航菜单" @click="emit('close')">
+                <button
+                    ref="closeButtonRef"
+                    type="button"
+                    class="close"
+                    aria-label="关闭导航菜单"
+                    @click="emit('close')"
+                >
                     <i class="pi pi-times" aria-hidden="true"></i>
                 </button>
             </div>
@@ -200,7 +259,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
     </Menu>
 </template>
 
-<style lang="less">
+<style lang="less" scoped>
 // 移除 menu 自身样式
 .p-menu.drawer {
     border: none;
@@ -249,16 +308,21 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
         &:active {
             background-color: var(--e-surface-hover);
         }
+
+        &:focus-visible {
+            outline: 2px solid var(--e-color-theme);
+            outline-offset: 2px;
+        }
     }
 
     // 列表撑满剩余空间，把最后一组菜单推到底部
-    .p-menu-list {
+    :deep(.p-menu-list) {
         flex-grow: 1;
         display: flex;
         flex-direction: column;
     }
 
-    li:nth-last-child(2) {
+    :deep(li:nth-last-child(2)) {
         margin-top: auto;
     }
 
@@ -280,14 +344,14 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
             color: var(--p-menu-submenu-label-color);
         }
 
+        &:focus-visible {
+            outline: 2px solid var(--e-color-theme);
+            outline-offset: -2px;
+        }
+
         span {
             font-size: 15px;
         }
-    }
-
-    .footer {
-        font-size: 15px;
-        color: var(--p-menu-submenu-label-color);
     }
 }
 

@@ -146,19 +146,27 @@ export const ButtonStub = defineComponent({
         text: Boolean,
         disabled: Boolean,
         loading: Boolean,
+        as: [String, Object],
+        to: [String, Object],
     },
     emits: ['click'],
-    setup(props, { emit }) {
-        return () =>
-            h(
+    setup(props, { emit, slots }) {
+        return () => {
+            const content = slots.default ? slots.default() : props.label
+            if (props.as === 'router-link' || props.as === 'a') {
+                const href = typeof props.to === 'string' ? props.to : undefined
+                return h('a', { href, onClick: () => emit('click') }, content)
+            }
+            return h(
                 'button',
                 {
                     disabled: props.disabled,
                     'data-loading': String(props.loading),
                     onClick: () => emit('click'),
                 },
-                props.label
+                content
             )
+        }
     },
 })
 

@@ -35,13 +35,16 @@ body {
     }
 }
 
-// 消除初始样式
-a {
+// 消除初始样式（排除作为链接渲染的 PrimeVue 按钮，避免覆盖 @layer primevue 内的按钮配色）
+a:not(.p-button) {
     text-decoration: none;
     color: inherit;
 }
-a:hover {
+a:not(.p-button):hover {
     color: var(--e-color-theme);
+}
+a.p-button {
+    text-decoration: none;
 }
 
 // 全局组件与第三方覆写

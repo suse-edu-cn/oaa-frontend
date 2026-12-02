@@ -342,12 +342,14 @@ onBeforeUnmount(() => {
                             icon="pi pi-pencil"
                             severity="secondary"
                             text
+                            :aria-label="`编辑面试官 ${(data as InterviewStaffItem).name}`"
                             @click="openEdit(data as InterviewStaffItem)"
                         />
                         <Button
                             icon="pi pi-trash"
                             severity="danger"
                             text
+                            :aria-label="`删除面试官 ${(data as InterviewStaffItem).name}`"
                             @click="openDelete(data as InterviewStaffItem)"
                         />
                     </div>
