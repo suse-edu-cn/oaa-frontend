@@ -3,9 +3,9 @@
 // 顺序：预检 -> 构建 -> 校验产物 -> 上传对象存储 -> 上传站点入口 -> 部署后检查
 
 // 使用：
-//   pnpm deploy            构建并部署
-//   pnpm deploy:no-build   复用现有 dist 重新部署
-//   pnpm deploy:check      只执行部署后检查
+//   pnpm release            构建并部署（支持透传 --force / --no-build）
+//   pnpm release:no-build   复用现有 dist 重新部署
+//   pnpm release:check      只执行部署后检查
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'

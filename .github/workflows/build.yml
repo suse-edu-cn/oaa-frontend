@@ -57,7 +57,7 @@ jobs:
               run: pnpm build
 
             - name: Validate dist
-              run: pnpm deploy:validate
+              run: pnpm release:validate
 
             - name: Package
               id: package
