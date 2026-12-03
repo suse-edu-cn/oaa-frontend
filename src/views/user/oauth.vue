@@ -45,9 +45,11 @@ const errorMessage = ref('')
 const approving = ref(false)
 const authVerified = ref(false)
 // 返回上一页
-// 新标签页无历史记录时兜底回个人中心或首页
+// 新标签页无历史记录，或上一条历史为登录页时兜底回个人中心或首页
 function goBack() {
-    if (window.history.length > 1) {
+    const back = window.history.state?.back
+    const isBackToAuth = typeof back === 'string' && /^\/auth(?:\/|\?|#|$)/.test(back)
+    if (window.history.length > 1 && !isBackToAuth) {
         window.history.back()
         return
     }

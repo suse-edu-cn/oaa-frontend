@@ -79,6 +79,7 @@ describe('components/AuthLogin', () => {
             data: { token: 'new-token', refresh_token: 'new-refresh' },
         })
         const { wrapper, router } = await mountLogin('/auth?redirect=%2Fapply')
+        const replaceSpy = vi.spyOn(router, 'replace')
 
         await wrapper.get('input[name="account"]').setValue('tester')
         await wrapper.get('input[name="password"]').setValue('secret123')
@@ -92,6 +93,7 @@ describe('components/AuthLogin', () => {
         expect((wrapper.get('input[name="isAccepted"]').element as HTMLInputElement).checked).toBe(true)
         expect(loginMock).toHaveBeenCalledTimes(1)
         expect(useAuthStore().token).toBe('new-token')
+        expect(replaceSpy).toHaveBeenCalledWith('/apply')
         expect(router.currentRoute.value.fullPath).toBe('/apply')
     })
 

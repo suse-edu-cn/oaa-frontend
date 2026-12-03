@@ -48,7 +48,10 @@ async function mountViewWithRouter(query: string) {
 
     const router = createRouter({
         history: createMemoryHistory(),
-        routes: [{ path: '/user/oauth', component: OAuthView }],
+        routes: [
+            { path: '/user/oauth', component: OAuthView },
+            { path: '/user', component: { template: '<div />' } },
+        ],
     })
     await router.push(`/user/oauth${query}`)
     await router.isReady()
@@ -244,10 +247,25 @@ describe('views/user/oauth 授权确认页', () => {
         oauthMock.mockResolvedValue(ok(client))
         const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {})
         vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+        vi.spyOn(window.history, 'state', 'get').mockReturnValue({ back: null })
 
         const wrapper = await mountView('?client_id=hydro_oj&scope=openid')
         await buttonByText(wrapper, '拒绝')!.trigger('click')
 
         expect(backSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('点击拒绝且上一条历史为登录页时不再回退 /auth，直接兜底跳转个人中心', async () => {
+        oauthMock.mockResolvedValue(ok(client))
+        const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+        vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
+        vi.spyOn(window.history, 'state', 'get').mockReturnValue({ back: '/auth?redirect=%2Fuser%2Foauth' })
+
+        const { wrapper, router } = await mountViewWithRouter('?client_id=hydro_oj&scope=openid')
+        await buttonByText(wrapper, '拒绝')!.trigger('click')
+        await flushPromises()
+
+        expect(backSpy).not.toHaveBeenCalled()
+        expect(router.currentRoute.value.path).toBe('/user')
     })
 })

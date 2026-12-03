@@ -63,7 +63,7 @@ async function submitLogin() {
         if (resp?.code == 200) {
             authStore.beginLogin({ token: resp.data.token, refreshToken: resp.data.refresh_token })
             await initAuthStore()
-            router.push(resolveRedirect(route.query.redirect) || '/user')
+            router.replace(resolveRedirect(route.query.redirect) || '/user')
         } else {
             toastApiError('登录失败', resp)
         }
