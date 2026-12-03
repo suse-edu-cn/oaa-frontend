@@ -1,6 +1,6 @@
 <!-- 组织管理页 /manage/org -->
 <script lang="ts" setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Button, Column, DataTable, Dialog, InputNumber, InputText, ToggleSwitch } from 'primevue'
 
 import { createDepartment, createRole, updateDepartment, updateRole } from '@/api/org'
@@ -23,6 +23,7 @@ const deptFormName = ref('')
 const deptFormActive = ref(true)
 // 停用二次确认
 const confirmDeptVisible = ref(false)
+let deptDeactivateConfirmed = false
 const deptSaving = ref(false)
 
 const deptDialogTitle = computed(() => `${deptDialogMode.value === 'create' ? '新建' : '更新'}部门`)
@@ -33,6 +34,8 @@ function openDeptCreate() {
     deptTargetId.value = null
     deptFormName.value = ''
     deptFormActive.value = true
+    deptDeactivateConfirmed = false
+    confirmDeptVisible.value = false
     deptDialogVisible.value = true
 }
 
@@ -41,22 +44,29 @@ function openDeptEdit(item: DepartmentItem) {
     deptTargetId.value = item.id
     deptFormName.value = item.name
     deptFormActive.value = item.is_active
+    deptDeactivateConfirmed = false
+    confirmDeptVisible.value = false
     deptDialogVisible.value = true
 }
 
-// 编辑已有部门时，关闭启用开关时需二次确认
+// 编辑已有部门时，关闭启用开关需二次确认
 function onDeptActiveChange(value: boolean) {
     if (deptDialogMode.value === 'edit' && !value) {
-        // 先回弹为开启，确认停用后才真正关闭
-        deptFormActive.value = true
+        deptDeactivateConfirmed = false
         confirmDeptVisible.value = true
     }
 }
 // 确认停用部门
 function confirmDept() {
+    deptDeactivateConfirmed = true
     deptFormActive.value = false
     confirmDeptVisible.value = false
 }
+watch(confirmDeptVisible, (visible) => {
+    if (!visible && !deptDeactivateConfirmed) {
+        deptFormActive.value = true
+    }
+})
 
 async function onDeptConfirm() {
     if (deptSaving.value) return
@@ -103,6 +113,7 @@ const roleFormLevel = ref<number | null>(null)
 const roleFormActive = ref(true)
 // 停用二次确认
 const confirmRoleVisible = ref(false)
+let roleDeactivateConfirmed = false
 const roleSaving = ref(false)
 
 const roleDialogTitle = computed(() => `${roleDialogMode.value === 'create' ? '新建' : '更新'}职位`)
@@ -114,6 +125,8 @@ function openRoleCreate() {
     roleFormName.value = ''
     roleFormLevel.value = null
     roleFormActive.value = true
+    roleDeactivateConfirmed = false
+    confirmRoleVisible.value = false
     roleDialogVisible.value = true
 }
 
@@ -123,21 +136,29 @@ function openRoleEdit(item: RoleItem) {
     roleFormName.value = item.name
     roleFormLevel.value = item.level
     roleFormActive.value = item.is_active
+    roleDeactivateConfirmed = false
+    confirmRoleVisible.value = false
     roleDialogVisible.value = true
 }
 
 // 编辑已有职位
 function onRoleActiveChange(value: boolean) {
     if (roleDialogMode.value === 'edit' && !value) {
-        roleFormActive.value = true
+        roleDeactivateConfirmed = false
         confirmRoleVisible.value = true
     }
 }
 // 确认停用职位
 function confirmRole() {
+    roleDeactivateConfirmed = true
     roleFormActive.value = false
     confirmRoleVisible.value = false
 }
+watch(confirmRoleVisible, (visible) => {
+    if (!visible && !roleDeactivateConfirmed) {
+        roleFormActive.value = true
+    }
+})
 
 async function onRoleConfirm() {
     if (roleSaving.value) return

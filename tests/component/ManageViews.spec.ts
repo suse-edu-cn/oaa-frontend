@@ -1,7 +1,8 @@
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, inject, provide, type VNode } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
+import PrimeVue from 'primevue/config'
 
 vi.mock('@/api/term', () => ({
     getTermList: vi.fn(),
@@ -33,7 +34,7 @@ vi.mock('@/utils/initAuthStore', () => ({ initAuthStore: vi.fn().mockResolvedVal
 vi.mock('@/utils/setToast', () => ({ default: vi.fn() }))
 
 import { getAppDetail, getAppList } from '@/api/app'
-import { createDepartment, getDepartmentList, getRoleList } from '@/api/org'
+import { createDepartment, getDepartmentList, getRoleList, updateDepartment } from '@/api/org'
 import { createTerm, getTermList } from '@/api/term'
 import { batchUpdateUsers, getUserList } from '@/api/user'
 import { useAuthStore } from '@/stores/auth'
@@ -53,6 +54,7 @@ const createTermMock = vi.mocked(createTerm)
 const getDepartmentListMock = vi.mocked(getDepartmentList)
 const getRoleListMock = vi.mocked(getRoleList)
 const createDepartmentMock = vi.mocked(createDepartment)
+const updateDepartmentMock = vi.mocked(updateDepartment)
 const getUserListMock = vi.mocked(getUserList)
 const batchUpdateUsersMock = vi.mocked(batchUpdateUsers)
 const getAppListMock = vi.mocked(getAppList)
@@ -84,11 +86,14 @@ const InputNumberStub = defineComponent({
     },
 })
 
-// DataTable 轻量 stub：渲染 header 插槽与每行数据（含具名 body 模板不支持全列渲染，但够用）
+const TABLE_ROWS_KEY = Symbol('tableRows')
+
+// DataTable 轻量 stub：渲染 header 插槽与每行数据
 const DataTableStub = defineComponent({
     name: 'DataTable',
     props: { value: { type: Array, default: () => [] }, loading: Boolean },
     setup(props, { slots }) {
+        provide(TABLE_ROWS_KEY, () => props.value)
         return () =>
             h('div', { 'data-testid': 'datatable', 'data-count': props.value.length }, [
                 slots.header ? slots.header() : null,
@@ -100,8 +105,16 @@ const DataTableStub = defineComponent({
 const ColumnStub = defineComponent({
     name: 'ColumnStub',
     props: { field: String, header: String },
-    setup() {
-        return () => null
+    setup(_, { slots }) {
+        const getRows = inject<() => unknown[]>(TABLE_ROWS_KEY, () => [])
+        return () => {
+            if (!slots.body) return null
+            const nodes: VNode[] = []
+            for (const row of getRows()) {
+                nodes.push(...slots.body({ data: row }))
+            }
+            return h('div', nodes)
+        }
     },
 })
 
@@ -134,6 +147,7 @@ describe('P1-7 管理页回归测试', () => {
         getDepartmentListMock.mockReset()
         getRoleListMock.mockReset()
         createDepartmentMock.mockReset()
+        updateDepartmentMock.mockReset()
         getUserListMock.mockReset()
         batchUpdateUsersMock.mockReset()
         getAppListMock.mockReset()
@@ -217,6 +231,79 @@ describe('P1-7 管理页回归测试', () => {
         const levelInput = roleDialog.findComponent(InputNumberStub)
         expect(levelInput.props('useGrouping')).toBe(false)
         expect(levelInput.props('inputId')).toBe('role-level')
+    })
+
+    it('manage/org 真实 PrimeVue ToggleSwitch 取消停用确认后视图与数据同步回弹，再次确认可正常停用', async () => {
+        getDepartmentListMock.mockResolvedValue({
+            code: 200,
+            message: 'ok',
+            data: [makeDepartment({ id: 7, name: '项目实践部', is_active: true })],
+        })
+        getRoleListMock.mockResolvedValue({ code: 200, message: 'ok', data: [] })
+        updateDepartmentMock.mockResolvedValue({ code: 200, message: 'ok', data: null })
+
+        // 使用真实 PrimeVue ToggleSwitch 与 ConfirmDialog，验证 BaseEditableHolder.d_value 同步
+        const wrapper = mount(ManageOrgView, {
+            global: {
+                plugins: [PrimeVue],
+                stubs: { ...sharedStubs, ToggleSwitch: false, ConfirmDialog: false },
+            },
+        })
+        await flushPromises()
+
+        // 点击编辑部门
+        await wrapper.get('button[aria-label="编辑部门 项目实践部"]').trigger('click')
+        await flushPromises()
+
+        const switchInput = wrapper.get<HTMLInputElement>('input#dept-active')
+        expect(switchInput.element.checked).toBe(true)
+        expect(switchInput.attributes('aria-checked')).toBe('true')
+
+        // 点击关闭开关 -> 弹出二次确认弹窗
+        await switchInput.trigger('change')
+        await flushPromises()
+        expect(wrapper.findAll('[data-testid="dialog"]')).toHaveLength(2)
+
+        // 在确认弹窗点击“取消” -> 开关视图与内部状态同步回弹为开启
+        const confirmDialog = wrapper.findAll('[data-testid="dialog"]')[1]
+        await confirmDialog
+            .findAll('button')
+            .find((b) => b.text() === '取消')!
+            .trigger('click')
+        await flushPromises()
+
+        expect(wrapper.findAll('[data-testid="dialog"]')).toHaveLength(1)
+        expect(switchInput.element.checked).toBe(true)
+        expect(switchInput.attributes('aria-checked')).toBe('true')
+
+        // 再次点击关闭开关并确认停用 -> 开关落为关闭态，保存提交 is_active: false
+        await switchInput.trigger('change')
+        await flushPromises()
+        const confirmDialog2 = wrapper.findAll('[data-testid="dialog"]')[1]
+        await confirmDialog2.get('input[type="checkbox"]').setValue(true)
+        await confirmDialog2
+            .findAll('button')
+            .find((b) => b.text() === '确认')!
+            .trigger('click')
+        await flushPromises()
+
+        expect(switchInput.element.checked).toBe(false)
+        expect(switchInput.attributes('aria-checked')).toBe('false')
+
+        const editDialog = wrapper.findAll('[data-testid="dialog"]')[0]
+        await editDialog
+            .findAll('button')
+            .find((b) => b.text() === '保存')!
+            .trigger('click')
+        await flushPromises()
+
+        expect(updateDepartmentMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+                department_id: 7,
+                name: '项目实践部',
+                is_active: false,
+            })
+        )
     })
 
     it('manage/users 批量保存遇 400 部分失败时重拉列表同步状态，修改自身后刷新 initAuthStore', async () => {
