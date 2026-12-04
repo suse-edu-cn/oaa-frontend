@@ -259,15 +259,11 @@ onUnmounted(() => {
     </Menu>
 </template>
 
-<style lang="less" scoped>
-// 移除 menu 自身样式
+<style lang="less">
 .p-menu.drawer {
     border: none;
     border-right: 1px solid var(--e-border-color);
     border-radius: 0;
-}
-
-.drawer {
     width: var(--e-drawer-width);
     min-height: 0;
     overflow-y: auto;
@@ -316,13 +312,13 @@ onUnmounted(() => {
     }
 
     // 列表撑满剩余空间，把最后一组菜单推到底部
-    :deep(.p-menu-list) {
+    .p-menu-list {
         flex-grow: 1;
         display: flex;
         flex-direction: column;
     }
 
-    :deep(li:nth-last-child(2)) {
+    li:nth-last-child(2) {
         margin-top: auto;
     }
 
