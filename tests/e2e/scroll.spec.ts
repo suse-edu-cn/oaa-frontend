@@ -24,7 +24,7 @@ test.describe('站内跳转后的滚动位置', () => {
         expect(scrolled).toBeGreaterThan(0)
 
         // 站内跳转应该是 SPA 路由
-        await page.getByRole('button', { name: '添加新申请' }).click()
+        await page.getByRole('link', { name: '添加新申请' }).click()
         await expect(page).toHaveURL(/\/apply\/new$/)
         await expect(page.getByRole('heading', { name: '添加新申请' })).toBeVisible()
 
