@@ -4,8 +4,9 @@
 // 使用：node scripts/deploy/upload-oss.mjs [--force]
 // 环境变量：OAA_ALLOW_OVERWRITE=1 可跳过同版本覆盖保护
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { loadDeployConfig } from './load-config.mjs'
@@ -77,12 +78,20 @@ if (allowOverwrite) {
 run('upload-oss', 'mc', ['mirror', '--overwrite', '--quiet', oaaDir, `${target}/_oaa`], { quiet: true })
 
 // 4. 上传页面和 manifest 直接引用的固定文件名图标
+// 注：部分 mc 版本 / S3 后端在 mc cp 路径下会触发 Object Lock 探测报错，改用临时目录 + mc mirror 与 _oaa 保持一致
 const icons = readdirSync(dist, { withFileTypes: true })
     .filter((entry) => entry.isFile() && /\.(png|svg|ico)$/.test(entry.name))
     .map((entry) => entry.name)
 if (!icons.length) die('upload-oss', 'dist/ 下没有找到 png/svg/ico 图标，构建可能不完整')
-for (const name of icons) {
-    run('upload-oss', 'mc', ['cp', '--quiet', resolve(dist, name), `${target}/${name}`], { quiet: true })
+
+const iconsStageDir = mkdtempSync(join(tmpdir(), 'oaa-icons-'))
+try {
+    for (const name of icons) {
+        copyFileSync(resolve(dist, name), join(iconsStageDir, name))
+    }
+    run('upload-oss', 'mc', ['mirror', '--overwrite', '--quiet', iconsStageDir, target], { quiet: true })
+} finally {
+    rmSync(iconsStageDir, { recursive: true, force: true })
 }
 
 console.log(`[upload-oss] done bucket=${bucket} prefix=${prefix} icons=${icons.length}`)
