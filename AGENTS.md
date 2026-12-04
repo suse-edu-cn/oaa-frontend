@@ -57,7 +57,7 @@ src/
 ├── components/        # 可复用组件（ApplicationForm、ImageUploader、ImageCropper、MarkdownEditor 等）
 ├── api/               # 接口层，按后端模块拆分，业务端点只在这里出现一次
 ├── stores/            # Pinia：auth、org、term、settings
-├── utils/             # request、apiError、session、setToast、uploader、applicationFormValidation、markdown、date、download、oss、redirect、uriConverter、initAuthStore、theme、pwa、useMediaQuery
+├── utils/             # request、apiError、latestGuard、session、setToast、uploader、applicationFormValidation、markdown、date、download、oss、redirect、uriConverter、initAuthStore、theme、pwa、useMediaQuery
 ├── types/             # 接口类型，按后端模块拆分，由 types/index.ts 统一导出
 ├── styles/            # reset.less（入口 + 基础 reset）、components.less（全局 e-* 组件类）、overrides.less（第三方覆写）、markdown.less、variables.less
 └── env.d.ts           # 环境变量与全局常量类型
@@ -96,8 +96,9 @@ src/
 
 - Store 一律 setup 风格（`defineStore('x', () => { ... })`）。
 - 登录态只通过 `useAuthStore` 的 action 修改；组件和请求层不要直接改 `token` / `isAuthed` / cookie。`isAuthed` 是派生值，不可赋值。
-- 部门 / 职位等引用数据走 `useOrgStore`：`ensureLoaded()` 会缓存并合并并发请求，强制刷新用 `refresh()`（带请求序号防乱序）。
+- 部门 / 职位等引用数据走 `useOrgStore`：`ensureLoaded()` 会缓存并合并并发请求，强制刷新用 `refresh()`（使用 `createLatestGuard()` 防乱序）。
 - 活动周期引用数据走 `useTermStore`：`ensureLoaded()` 会缓存并合并并发请求，周期增删改后调用 `refresh()`；页面 / 组件不要再各自调用 `getTermList()`。
+- 异步竞态防护统一走 `src/utils/latestGuard.ts`：组件 / 页面用 `useLatestGuard()`（作用域销毁时自动 `invalidate()`，无需手写 `let xxxSeq = 0` 与 `onBeforeUnmount` 自增），Pinia Store 用无生命周期依赖的 `createLatestGuard()`；`run(task, onLatest, { loading })` 会自动维护 `loading` 并在解除 `loading` 前执行 `onLatest`，需要清空筛选或交叉作废时调用 `invalidate()`。
 - 表单校验用 zod + `@primevue/forms` 的 `zodResolver`，错误文案用中文；文本字段先 `trim` 再判空，提交时也要用同一份 `trim` 后的值，避免「校验通过但存进库的是带空格内容」。
 - 申请表单的字段上限与后端 `applications` 表列宽对齐，统一定义在 `APPLICATION_FIELD_LIMITS`：学院 / 班级 64、政治面貌 32、简历 / 申请理由 5000 字符。改后端列宽时同步改这里，不要散落魔法数字；出生日期不得晚于今天。
 - 上传统一走 `src/utils/uploader.ts`（`uploadImage` 限 4MB 常见图片格式，`uploadFile` 默认 100MB），不要另写上传请求。
@@ -106,7 +107,7 @@ src/
 
 - 图片统一走 `ImageUploader`，它负责预览、遮罩、可选裁剪、上传与上传态。`v-model:uri` 是提交给后端的对象存储路径，`v-model:url` 只用于预览，两者可能不同，不要混用。
 - `ImageCropper` 只做裁剪与编码（`cropped` 事件给出 WebP blob），并在 `ImageUploader` 中通过 `defineAsyncComponent` 按需懒加载，**不要**再让它调用上传接口；上传统一由 `ImageUploader` 负责，失败时保持弹窗打开，用户可原地重试。
-- 上传中必须禁止再次选图：`ImageUploader` 用 `uploading` 状态 + 请求序号双重守卫。删掉守卫会出现并发上传，进而「预览是 A、提交是 B」。
+- 上传中必须禁止再次选图：`ImageUploader` 用 `uploading` 状态 + `useLatestGuard()` 双重守卫。删掉守卫会出现并发上传，进而「预览是 A、提交是 B」。
 - 服务端未返回 `url` 时要把预览清空显示占位，不能保留旧图——否则预览与将要提交的 `uri` 不一致。上传失败则保持原图不变。
 - 新增上传场景只传 `scene`，不要在组件里写死 URL 或另建上传请求。
 

@@ -1,6 +1,6 @@
 <!-- 编辑申请页 /apply/edit/:id -->
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { Button, Skeleton } from 'primevue'
@@ -9,12 +9,14 @@ import { deleteApplication, getMyApplications, updateApplication } from '@/api/a
 import ApplicationForm from '@/components/ApplicationForm.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { toastApiError } from '@/utils/apiError'
+import { useLatestGuard } from '@/utils/latestGuard'
 import setToast from '@/utils/setToast'
 
 import type { ApplicationFormPrefill, ApplicationFormData } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
+const loadGuard = useLatestGuard()
 
 // 待编辑申请的 id
 const routeId = computed(() => Number(route.params.id))
@@ -26,63 +28,60 @@ const notFound = ref(false)
 const loadFailed = ref(false)
 // 预填数据，载入成功后传给表单组件
 const prefill = ref<ApplicationFormPrefill>({})
-let loadRequests = 0
 
 // 查找 id 对应的申请并预填表单
 async function loadApplication(id: number) {
-    const seq = ++loadRequests
     notFound.value = false
     loadFailed.value = false
     prefill.value = {}
     deleteVisible.value = false
 
     if (!Number.isInteger(id) || id <= 0) {
+        loadGuard.invalidate()
         loading.value = false
         notFound.value = true
         return
     }
 
-    loading.value = true
-    try {
-        const resp = await getMyApplications()
-        if (seq !== loadRequests) return
+    await loadGuard.run(
+        () => getMyApplications(),
+        (resp) => {
+            if (resp?.code != 200) {
+                toastApiError('获取申请信息失败', resp)
+                loadFailed.value = true
+                return
+            }
 
-        if (resp?.code != 200) {
-            toastApiError('获取申请信息失败', resp)
-            loadFailed.value = true
-            return
-        }
+            const item = (resp.data ?? []).find((a) => a.id === id)
+            if (!item) {
+                notFound.value = true
+                return
+            }
 
-        const item = (resp.data ?? []).find((a) => a.id === id)
-        if (!item) {
-            notFound.value = true
-            return
-        }
-
-        prefill.value = {
-            name: item.name,
-            student_id: item.student_id,
-            termId: item.term_id,
-            college: item.college,
-            major_class: item.major_class,
-            gender: item.gender,
-            phone: item.phone,
-            qq: item.qq,
-            political_status: item.political_status,
-            birth_date: item.birth_date,
-            avatar: item.avatar?.uri || '',
-            avatar_url: item.avatar?.url || '',
-            firstDept: item.first_choice?.department_id ?? null,
-            firstRole: item.first_choice?.role_id ?? null,
-            secondDept: item.second_choice?.department_id ?? null,
-            secondRole: item.second_choice?.role_id ?? null,
-            allow_adjust: item.allow_adjust,
-            resume: item.resume,
-            reason: item.reason,
-        }
-    } finally {
-        if (seq === loadRequests) loading.value = false
-    }
+            prefill.value = {
+                name: item.name,
+                student_id: item.student_id,
+                termId: item.term_id,
+                college: item.college,
+                major_class: item.major_class,
+                gender: item.gender,
+                phone: item.phone,
+                qq: item.qq,
+                political_status: item.political_status,
+                birth_date: item.birth_date,
+                avatar: item.avatar?.uri || '',
+                avatar_url: item.avatar?.url || '',
+                firstDept: item.first_choice?.department_id ?? null,
+                firstRole: item.first_choice?.role_id ?? null,
+                secondDept: item.second_choice?.department_id ?? null,
+                secondRole: item.second_choice?.role_id ?? null,
+                allow_adjust: item.allow_adjust,
+                resume: item.resume,
+                reason: item.reason,
+            }
+        },
+        { loading }
+    )
 }
 
 // ================= 提交 =================
@@ -124,10 +123,6 @@ async function onDelete() {
 }
 
 watch(routeId, loadApplication, { immediate: true })
-
-onBeforeUnmount(() => {
-    loadRequests++
-})
 </script>
 
 <template>

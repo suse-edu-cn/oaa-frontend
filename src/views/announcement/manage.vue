@@ -1,6 +1,6 @@
 <!-- 公告列表 /announcement/list -->
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { Button, DataView, Select, Skeleton, Tab, TabList, Tabs, Tag } from 'primevue'
@@ -12,6 +12,7 @@ import { useOrgStore } from '@/stores/org'
 import { toastApiError } from '@/utils/apiError'
 import { fromIso } from '@/utils/date'
 import { initAuthStore } from '@/utils/initAuthStore'
+import { useLatestGuard } from '@/utils/latestGuard'
 import setToast from '@/utils/setToast'
 
 import type { AnnouncementItem, AnnouncementListParams } from '@/types'
@@ -28,8 +29,8 @@ const announcements = ref<AnnouncementItem[]>([])
 // 初次进入或切换 Tab 时显示骨架屏
 const loading = ref(true)
 const loadFailed = ref(false)
-// 请求序号，快速切换 Tab 时丢弃旧响应
-let listRequests = 0
+// 请求守卫，快速切换 Tab 时丢弃旧响应
+const listGuard = useLatestGuard()
 
 const tabStatusMap: Record<string, string | undefined> = {
     published: 'active',
@@ -39,29 +40,26 @@ const tabStatusMap: Record<string, string | undefined> = {
 }
 
 async function loadAnnouncements() {
-    const seq = ++listRequests
-    loading.value = true
     loadFailed.value = false
     // 无管理权限时固定为已发布，忽略可能残留的 Tab 状态
     const status = canManage.value ? tabStatusMap[activeTab.value] : 'active'
     const params: AnnouncementListParams = {}
     if (status) params.status = status
 
-    try {
-        const resp = await getAnnouncementList(params)
-        if (seq !== listRequests) return
-        if (resp?.code == 200) {
-            const list = resp.data ?? []
-            announcements.value = canManage.value ? list : list.filter((a) => a.is_active)
-        } else {
-            announcements.value = []
-            loadFailed.value = true
-            toastApiError('获取公告列表失败', resp)
-        }
-    } finally {
-        // 仅最新一次请求可以解除 loading，避免被旧响应提前打断
-        if (seq === listRequests) loading.value = false
-    }
+    await listGuard.run(
+        () => getAnnouncementList(params),
+        (resp) => {
+            if (resp?.code == 200) {
+                const list = resp.data ?? []
+                announcements.value = canManage.value ? list : list.filter((a) => a.is_active)
+            } else {
+                announcements.value = []
+                loadFailed.value = true
+                toastApiError('获取公告列表失败', resp)
+            }
+        },
+        { loading }
+    )
 }
 
 // ================= 状态筛选 =================
@@ -109,10 +107,6 @@ onMounted(() => {
     // 管理功能依赖用户信息，初始化完成后 canManage 会自动更新
     if (!authStore.isReady) initAuthStore()
     loadAnnouncements()
-})
-
-onBeforeUnmount(() => {
-    listRequests++
 })
 </script>
 

@@ -98,6 +98,7 @@ export default defineConfig({
                 'src/utils/useMediaQuery.ts',
                 'src/utils/setToast.ts',
                 'src/utils/apiError.ts',
+                'src/utils/latestGuard.ts',
                 'src/utils/uploader.ts',
                 'src/utils/request.ts',
                 'src/utils/initAuthStore.ts',

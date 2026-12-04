@@ -31,6 +31,7 @@ import { useOrgStore } from '@/stores/org'
 import { useTermStore } from '@/stores/term'
 import { toastApiError } from '@/utils/apiError'
 import { isExcelBlob, saveBlob, sanitizeFilename } from '@/utils/download'
+import { useLatestGuard } from '@/utils/latestGuard'
 import setToast from '@/utils/setToast'
 
 import type {
@@ -44,6 +45,7 @@ import type {
 
 const orgStore = useOrgStore()
 const termStore = useTermStore()
+const listGuard = useLatestGuard()
 
 // ================= 周期 =================
 const terms = computed(() => termStore.terms)
@@ -62,8 +64,6 @@ const activeTab = ref<TabValue>('all')
 const lists = ref<Record<TabValue, ApplicationItem[]>>({ all: [], unreviewed: [], reviewed: [] })
 const loadFailed = ref<Record<TabValue, boolean>>({ all: false, unreviewed: false, reviewed: false })
 const loading = ref(true)
-// 请求序号，快速切换过滤项时丢弃旧响应
-let listRequests = 0
 
 const deptId = ref<number | null>(null)
 // 周期未就绪时也算加载中，避免先闪空状态
@@ -85,8 +85,6 @@ watch(searchInput, (value) => {
 
 onBeforeUnmount(() => {
     if (searchTimer) clearTimeout(searchTimer)
-    listRequests++
-    resultRoleRequests++
 })
 
 function applyList(target: TabValue, resp: ApiResult<ApplicationItem[]> | undefined) {
@@ -100,8 +98,8 @@ function applyList(target: TabValue, resp: ApiResult<ApplicationItem[]> | undefi
 }
 
 async function loadApplications() {
-    const seq = ++listRequests
     if (!termId.value) {
+        listGuard.invalidate()
         lists.value = { all: [], unreviewed: [], reviewed: [] }
         loadFailed.value = { all: false, unreviewed: false, reviewed: false }
         loading.value = false
@@ -112,24 +110,23 @@ async function loadApplications() {
     if (deptId.value) params.department_id = deptId.value
     if (searchName.value) params.name = searchName.value
 
-    loading.value = true
     loadFailed.value = { all: false, unreviewed: false, reviewed: false }
-    try {
-        const [all, unreviewed, reviewed] = await Promise.all([
-            getApplicationList(params),
-            getApplicationList({ ...params, has_result: false }),
-            getApplicationList({ ...params, has_result: true }),
-        ])
-        if (seq !== listRequests) return
-
-        applyList('all', all)
-        applyList('unreviewed', unreviewed)
-        applyList('reviewed', reviewed)
-        const failed = [all, unreviewed, reviewed].find((resp) => resp?.code != 200)
-        if (failed) toastApiError('获取申请列表失败', failed)
-    } finally {
-        if (seq === listRequests) loading.value = false
-    }
+    await listGuard.run(
+        () =>
+            Promise.all([
+                getApplicationList(params),
+                getApplicationList({ ...params, has_result: false }),
+                getApplicationList({ ...params, has_result: true }),
+            ]),
+        ([all, unreviewed, reviewed]) => {
+            applyList('all', all)
+            applyList('unreviewed', unreviewed)
+            applyList('reviewed', reviewed)
+            const failed = [all, unreviewed, reviewed].find((resp) => resp?.code != 200)
+            if (failed) toastApiError('获取申请列表失败', failed)
+        },
+        { loading }
+    )
 }
 watch([termId, deptId, searchName], loadApplications)
 
@@ -149,22 +146,20 @@ const reviewForm = ref({
 
 const resultRoles = ref<RoleItem[]>([])
 const rolesLoading = ref(false)
-let resultRoleRequests = 0
+const resultRoleGuard = useLatestGuard()
 async function loadResultRoles(departmentId: number) {
-    const seq = ++resultRoleRequests
-    rolesLoading.value = true
-    try {
-        const resp = await getRolesByDepartment(departmentId)
-        if (seq !== resultRoleRequests) return
-        if (resp?.code == 200) {
-            resultRoles.value = resp.data ?? []
-        } else {
-            resultRoles.value = []
-            toastApiError('获取职位列表失败', resp)
-        }
-    } finally {
-        if (seq === resultRoleRequests) rolesLoading.value = false
-    }
+    await resultRoleGuard.run(
+        () => getRolesByDepartment(departmentId),
+        (resp) => {
+            if (resp?.code == 200) {
+                resultRoles.value = resp.data ?? []
+            } else {
+                resultRoles.value = []
+                toastApiError('获取职位列表失败', resp)
+            }
+        },
+        { loading: rolesLoading }
+    )
 }
 
 function onResultDeptChange() {
@@ -173,7 +168,7 @@ function onResultDeptChange() {
     if (reviewForm.value.deptId) {
         loadResultRoles(reviewForm.value.deptId)
     } else {
-        resultRoleRequests++
+        resultRoleGuard.invalidate()
         rolesLoading.value = false
     }
 }
@@ -196,7 +191,7 @@ function openReview(a: ApplicationItem) {
     if (reviewForm.value.deptId) {
         loadResultRoles(reviewForm.value.deptId)
     } else {
-        resultRoleRequests++
+        resultRoleGuard.invalidate()
         rolesLoading.value = false
     }
     reviewVisible.value = true
@@ -269,28 +264,26 @@ const exportStatusOptions: { label: string; value: 'all' | 'reviewed' | 'unrevie
     { label: '已审核', value: 'reviewed' },
     { label: '未审核', value: 'unreviewed' },
 ]
-let exportFieldRequests = 0
+const exportFieldGuard = useLatestGuard()
 
 async function loadExportFields() {
-    const seq = ++exportFieldRequests
-    exportFieldsLoading.value = true
-    try {
-        const resp = await getInterviewExportFields()
-        if (seq !== exportFieldRequests) return
-        if (resp?.code == 200) {
-            const fields = [...(resp.data?.fields ?? [])].sort((a, b) => a.index - b.index)
-            exportFields.value = fields
-            // 以后端 total_fields 为准
-            exportTotalFields.value = Math.max(resp.data?.total_fields ?? 0, ...fields.map((f) => f.index + 1), 0)
-            const allBits = resp.data?.all_bits ?? ''
-            // 位状态以 all_bits 为准，默认全选
-            exportChecked.value = fields.map((field) => allBits[field.index] !== '0')
-        } else {
-            toastApiError('获取导出字段失败', resp)
-        }
-    } finally {
-        if (seq === exportFieldRequests) exportFieldsLoading.value = false
-    }
+    await exportFieldGuard.run(
+        () => getInterviewExportFields(),
+        (resp) => {
+            if (resp?.code == 200) {
+                const fields = [...(resp.data?.fields ?? [])].sort((a, b) => a.index - b.index)
+                exportFields.value = fields
+                // 以后端 total_fields 为准
+                exportTotalFields.value = Math.max(resp.data?.total_fields ?? 0, ...fields.map((f) => f.index + 1), 0)
+                const allBits = resp.data?.all_bits ?? ''
+                // 位状态以 all_bits 为准，默认全选
+                exportChecked.value = fields.map((field) => allBits[field.index] !== '0')
+            } else {
+                toastApiError('获取导出字段失败', resp)
+            }
+        },
+        { loading: exportFieldsLoading }
+    )
 }
 
 function openExport() {

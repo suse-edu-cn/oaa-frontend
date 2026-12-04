@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 import { getTermList } from '@/api/term'
 import { toastApiError } from '@/utils/apiError'
 import { fromDate } from '@/utils/date'
+import { createLatestGuard } from '@/utils/latestGuard'
 import type { TermInfo } from '@/types'
 
 /**
@@ -19,8 +20,7 @@ export const useTermStore = defineStore('term', () => {
     const isInTerm = ref(false)
     // 并发调用共享请求
     let inflight: Promise<boolean> | null = null
-    // refresh() 递增序号发起新请求，避免复用变更前的在途请求
-    let requestSeq = 0
+    const requestGuard = createLatestGuard()
 
     /**
      * 重新判定当前是否处于任一周期内
@@ -31,31 +31,29 @@ export const useTermStore = defineStore('term', () => {
         isInTerm.value = terms.value.some((t) => today >= t.edit_period.start_at && today <= t.query_period.end_at)
     }
 
-    async function fetchTerms(seq: number): Promise<boolean> {
-        loading.value = true
-        try {
-            const resp = await getTermList()
-            if (seq !== requestSeq) return loaded.value
-            if (resp?.code == 200) {
-                terms.value = resp.data ?? []
-                loaded.value = true
-                refreshIsInTerm()
-                return true
-            }
-            toastApiError('获取活动周期列表失败', resp)
-            loaded.value = false
-            return false
-        } finally {
-            if (seq === requestSeq) loading.value = false
-        }
+    async function fetchTerms(): Promise<boolean> {
+        await requestGuard.run(
+            () => getTermList(),
+            (resp) => {
+                if (resp?.code == 200) {
+                    terms.value = resp.data ?? []
+                    loaded.value = true
+                    refreshIsInTerm()
+                } else {
+                    toastApiError('获取活动周期列表失败', resp)
+                    loaded.value = false
+                }
+            },
+            { loading }
+        )
+        return loaded.value
     }
 
     function run(force: boolean): Promise<boolean> {
         if (!force && loaded.value) return Promise.resolve(true)
         if (!force && inflight) return inflight
 
-        const seq = ++requestSeq
-        const promise = fetchTerms(seq).finally(() => {
+        const promise = fetchTerms().finally(() => {
             if (inflight === promise) inflight = null
         })
         inflight = promise

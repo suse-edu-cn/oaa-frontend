@@ -19,14 +19,15 @@ import { createApp, deleteApp, getAppDetail, getAppList, updateApp } from '@/api
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { toastApiError } from '@/utils/apiError'
 import { fromIso } from '@/utils/date'
+import { useLatestGuard } from '@/utils/latestGuard'
 import setToast from '@/utils/setToast'
 import type { AppCreateResult, AppItem } from '@/types'
 
 const uid = useId()
 const fieldId = (name: string) => `${uid}-${name}`
+const listGuard = useLatestGuard()
 
-// 浏览器可导航到的危险 scheme 一律拒绝；http(s) 与原生 App 的自定义 scheme 放行。
-// 注：这里是管理台录入校验，真正的安全边界仍在后端的授权校验。
+// 浏览器可导航到的危险 scheme 一律拒绝
 const BLOCKED_REDIRECT_SCHEMES = new Set([
     'about',
     'blob',
@@ -78,22 +79,18 @@ function findRedirectUriError(value: string): string {
 // 应用列表
 const apps = ref<AppItem[]>([])
 const loading = ref(true)
-// 请求序号，避免旧响应覆盖新列表
-let listRequests = 0
 async function loadApps() {
-    const seq = ++listRequests
-    loading.value = true
-    try {
-        const resp = await getAppList()
-        if (seq !== listRequests) return
-        if (resp?.code == 200) {
-            apps.value = resp.data ?? []
-        } else {
-            toastApiError('获取应用列表失败', resp)
-        }
-    } finally {
-        if (seq === listRequests) loading.value = false
-    }
+    await listGuard.run(
+        () => getAppList(),
+        (resp) => {
+            if (resp?.code == 200) {
+                apps.value = resp.data ?? []
+            } else {
+                toastApiError('获取应用列表失败', resp)
+            }
+        },
+        { loading }
+    )
 }
 
 // 关键字 / 状态筛选
@@ -254,20 +251,23 @@ function closeSecret() {
 // 应用详情
 const detailVisible = ref(false)
 const detailTarget = ref<AppItem | null>(null)
-let detailRequests = 0
+const detailGuard = useLatestGuard()
 async function openDetail(app: AppItem) {
-    const seq = ++detailRequests
     // 先用列表里的数据即时展示，再拉取详情校准
     detailTarget.value = app
     detailVisible.value = true
 
-    const resp = await getAppDetail(app.client_id)
-    if (seq !== detailRequests || !detailVisible.value) return
-    if (resp?.code == 200 && resp.data) {
-        detailTarget.value = resp.data
-    } else {
-        toastApiError('获取应用详情失败', resp)
-    }
+    await detailGuard.run(
+        () => getAppDetail(app.client_id),
+        (resp) => {
+            if (!detailVisible.value) return
+            if (resp?.code == 200 && resp.data) {
+                detailTarget.value = resp.data
+            } else {
+                toastApiError('获取应用详情失败', resp)
+            }
+        }
+    )
 }
 function copyClientId() {
     if (detailTarget.value) void copyText(detailTarget.value.client_id, 'client_id')

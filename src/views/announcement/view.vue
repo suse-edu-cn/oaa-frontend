@@ -1,6 +1,6 @@
 <!-- 公告详情 /announcement/:id -->
 <script lang="ts" setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { Skeleton, Tag } from 'primevue'
@@ -9,48 +9,41 @@ import { getAnnouncement } from '@/api/announcement'
 import MarkdownPreview from '@/components/MarkdownPreview.vue'
 import { toastApiError } from '@/utils/apiError'
 import { fromIso } from '@/utils/date'
+import { useLatestGuard } from '@/utils/latestGuard'
 
 import type { AnnouncementDetail } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
+const loadGuard = useLatestGuard()
 
 const announcement = ref<AnnouncementDetail | null>(null)
 const loading = ref(true)
 const loadFailed = ref(false)
 
-// 请求序号，切换公告或卸载组件时丢弃过期响应
-let loadRequests = 0
-
 async function loadAnnouncement(id: string) {
-    const seq = ++loadRequests
-    loading.value = true
     loadFailed.value = false
     announcement.value = null
 
-    try {
-        const resp = await getAnnouncement(id)
-        if (seq !== loadRequests) return
-        if (resp?.code == 200) {
-            announcement.value = resp.data ?? null
-            const title = announcement.value?.title?.trim()
-            document.title = title ? `${title} - 公告详情 - 青蟹` : '公告详情 - 青蟹'
-        } else if (resp?.code == 404) {
-            router.replace('/404')
-        } else {
-            loadFailed.value = true
-            toastApiError('获取公告详情失败', resp)
-        }
-    } finally {
-        if (seq === loadRequests) loading.value = false
-    }
+    await loadGuard.run(
+        () => getAnnouncement(id),
+        (resp) => {
+            if (resp?.code == 200) {
+                announcement.value = resp.data ?? null
+                const title = announcement.value?.title?.trim()
+                document.title = title ? `${title} - 公告详情 - 青蟹` : '公告详情 - 青蟹'
+            } else if (resp?.code == 404) {
+                router.replace('/404')
+            } else {
+                loadFailed.value = true
+                toastApiError('获取公告详情失败', resp)
+            }
+        },
+        { loading }
+    )
 }
 
 watch(() => String(route.params.id ?? ''), loadAnnouncement, { immediate: true })
-
-onBeforeUnmount(() => {
-    loadRequests++
-})
 </script>
 
 <template>

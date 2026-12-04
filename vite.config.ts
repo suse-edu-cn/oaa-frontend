@@ -285,7 +285,7 @@ export default defineConfig(({ command, mode, isSsrBuild }) => {
                                       {
                                           name: 'app-shared',
                                           // 排除入口已引用的 auth/user/request/setToast 以及带 zod 的校验模块，避免污染首页预加载
-                                          test: /[\\/]src[\\/](?:api[\\/](?:announcement|app|application|interview|oauth|org|term)\.ts|stores[\\/](?:org|term)\.ts|utils[\\/](?:apiError|date|download|oss|redirect|uploader|uriConverter)\.ts)/,
+                                          test: /[\\/]src[\\/](?:api[\\/](?:announcement|app|application|interview|oauth|org|term)\.ts|stores[\\/](?:org|term)\.ts|utils[\\/](?:apiError|date|download|latestGuard|oss|redirect|uploader|uriConverter)\.ts)/,
                                           priority: 15,
                                       },
                                       {

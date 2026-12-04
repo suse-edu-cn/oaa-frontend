@@ -1,6 +1,6 @@
 <!-- 面试官管理页 /apply/interview/staff -->
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { AutoComplete, Button, Column, DataTable, Dialog, Paginator, Select, Textarea } from 'primevue'
 
 import {
@@ -14,6 +14,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useOrgStore } from '@/stores/org'
 import { useTermStore } from '@/stores/term'
 import { toastApiError } from '@/utils/apiError'
+import { useLatestGuard } from '@/utils/latestGuard'
 import setToast from '@/utils/setToast'
 import { useMediaQuery } from '@/utils/useMediaQuery'
 
@@ -22,11 +23,11 @@ import type { AutoCompleteCompleteEvent } from 'primevue/autocomplete'
 
 const orgStore = useOrgStore()
 const termStore = useTermStore()
+const staffGuard = useLatestGuard()
 
 const staff = ref<InterviewStaffItem[]>([])
 const staffLoading = ref(true)
 const loadFailed = ref(false)
-let staffRequests = 0
 
 // ================= 活动周期 =================
 const terms = computed(() => termStore.terms)
@@ -36,29 +37,29 @@ const tableLoading = computed(() => termsLoading.value || staffLoading.value)
 
 // 加载当前周期的面试官列表
 async function loadStaff() {
-    const seq = ++staffRequests
-    if (!filterTermId.value) {
+    const termId = filterTermId.value
+    if (!termId) {
+        staffGuard.invalidate()
         staff.value = []
         loadFailed.value = false
         staffLoading.value = false
         return
     }
 
-    staffLoading.value = true
     loadFailed.value = false
-    try {
-        const resp = await getInterviewStaffList({ term_id: filterTermId.value })
-        if (seq !== staffRequests) return
-        if (resp?.code == 200) {
-            staff.value = resp.data ?? []
-        } else {
-            staff.value = []
-            loadFailed.value = true
-            toastApiError('获取面试官列表失败', resp)
-        }
-    } finally {
-        if (seq === staffRequests) staffLoading.value = false
-    }
+    await staffGuard.run(
+        () => getInterviewStaffList({ term_id: termId }),
+        (resp) => {
+            if (resp?.code == 200) {
+                staff.value = resp.data ?? []
+            } else {
+                staff.value = []
+                loadFailed.value = true
+                toastApiError('获取面试官列表失败', resp)
+            }
+        },
+        { loading: staffLoading }
+    )
 }
 // 周期变化（含载入后自动选中第一个）时重新拉取列表
 watch(filterTermId, loadStaff)
@@ -78,7 +79,7 @@ watch(staff, () => {
 // ================= 人员列表 =================
 const users = ref<UserInfo[]>([])
 const usersLoading = ref(false)
-let userRequests = 0
+const userGuard = useLatestGuard()
 // 展示学号避免重名
 const userOptions = computed(() =>
     users.value.map((u) => ({ id: u.user_id, label: `${u.name ?? ''} (${u.student_id ?? ''})` }))
@@ -92,23 +93,20 @@ function onUserComplete(event: AutoCompleteCompleteEvent) {
 
 // 按部门加载可供选择的人员列表
 async function loadUsers() {
-    const seq = ++userRequests
-    usersLoading.value = true
-    try {
-        const resp = await getUserList(
-            dialogFormDeptId.value ? { department_id: dialogFormDeptId.value } : { is_all: true }
-        )
-        if (seq !== userRequests) return
-        if (resp?.code == 200) {
-            users.value = resp.data?.list ?? []
-        } else {
-            users.value = []
-            userSuggestions.value = []
-            toastApiError('获取人员列表失败', resp)
-        }
-    } finally {
-        if (seq === userRequests) usersLoading.value = false
-    }
+    const deptId = dialogFormDeptId.value
+    await userGuard.run(
+        () => getUserList(deptId ? { department_id: deptId } : { is_all: true }),
+        (resp) => {
+            if (resp?.code == 200) {
+                users.value = resp.data?.list ?? []
+            } else {
+                users.value = []
+                userSuggestions.value = []
+                toastApiError('获取人员列表失败', resp)
+            }
+        },
+        { loading: usersLoading }
+    )
 }
 
 // ============ 新建 / 编辑面试官 ============
@@ -247,10 +245,6 @@ onMounted(async () => {
     }
     // 没有可选周期时不会触发面试官列表请求，直接结束加载
     if (!filterTermId.value) staffLoading.value = false
-})
-onBeforeUnmount(() => {
-    staffRequests++
-    userRequests++
 })
 </script>
 

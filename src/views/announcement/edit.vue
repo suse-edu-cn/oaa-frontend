@@ -1,6 +1,6 @@
 <!-- 编辑公告 /announcement/edit/:id -->
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Checkbox, InputText, Skeleton } from 'primevue'
 
@@ -8,6 +8,7 @@ import { getAnnouncement, publishAnnouncement, updateAnnouncement } from '@/api/
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import { toastApiError } from '@/utils/apiError'
+import { useLatestGuard } from '@/utils/latestGuard'
 import setToast from '@/utils/setToast'
 import { urlToUri } from '@/utils/uriConverter'
 
@@ -25,12 +26,9 @@ const loading = ref(true)
 const notFound = ref(false)
 const loadFailed = ref(false)
 
-// 请求序号，切换公告或卸载组件时丢弃过期响应
-let loadRequests = 0
+const loadGuard = useLatestGuard()
 
 async function loadAnnouncement(id: string) {
-    const seq = ++loadRequests
-    loading.value = true
     notFound.value = false
     loadFailed.value = false
     announcement.value = null
@@ -39,22 +37,22 @@ async function loadAnnouncement(id: string) {
     publishNow.value = false
     pushConfirmVisible.value = false
 
-    try {
-        const resp = await getAnnouncement(id)
-        if (seq !== loadRequests) return
-        if (resp?.code == 200 && resp.data) {
-            announcement.value = resp.data
-            title.value = resp.data.title
-            content.value = resp.data.content
-        } else if (resp?.code == 404) {
-            notFound.value = true
-        } else {
-            loadFailed.value = true
-            toastApiError('获取公告详情失败', resp)
-        }
-    } finally {
-        if (seq === loadRequests) loading.value = false
-    }
+    await loadGuard.run(
+        () => getAnnouncement(id),
+        (resp) => {
+            if (resp?.code == 200 && resp.data) {
+                announcement.value = resp.data
+                title.value = resp.data.title
+                content.value = resp.data.content
+            } else if (resp?.code == 404) {
+                notFound.value = true
+            } else {
+                loadFailed.value = true
+                toastApiError('获取公告详情失败', resp)
+            }
+        },
+        { loading }
+    )
 }
 
 const saving = ref(false)
@@ -116,10 +114,6 @@ async function onPushConfirm() {
 }
 
 watch(() => String(route.params.id ?? ''), loadAnnouncement, { immediate: true })
-
-onBeforeUnmount(() => {
-    loadRequests++
-})
 </script>
 
 <template>

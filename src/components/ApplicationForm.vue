@@ -1,7 +1,6 @@
 <!-- 申请表单：创建（/apply/new）与编辑（/apply/edit/:id）共用 -->
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
-
+import { computed, nextTick, onMounted, reactive, ref, useId, watch } from 'vue'
 import { Button, Checkbox, DatePicker, InputText, Message, Select, Skeleton, Textarea, ToggleSwitch } from 'primevue'
 
 import { getDepartmentsByRole, getRolesByDepartment } from '@/api/application'
@@ -11,6 +10,7 @@ import { useTermStore } from '@/stores/term'
 import { toastApiError } from '@/utils/apiError'
 import { APPLICATION_FIELD_LIMITS, getApplicationFormErrors } from '@/utils/applicationFormValidation'
 import { fromDate, toDate } from '@/utils/date'
+import { useLatestGuard } from '@/utils/latestGuard'
 import setToast from '@/utils/setToast'
 
 import type { DepartmentItem, ApplicationFormPrefill, ApplicationFormData, RoleItem } from '@/types'
@@ -90,11 +90,11 @@ const firstRolesLoading = ref(false)
 const secondRolesLoading = ref(false)
 const firstDeptsLoading = ref(false)
 const secondDeptsLoading = ref(false)
-// 递增序号，防止快速切换 A -> B -> A 时旧请求覆盖新结果或提前解除禁用
-let firstRoleSeq = 0
-let secondRoleSeq = 0
-let firstDeptSeq = 0
-let secondDeptSeq = 0
+// 请求守卫，避免覆盖
+const firstRoleGuard = useLatestGuard()
+const secondRoleGuard = useLatestGuard()
+const firstDeptGuard = useLatestGuard()
+const secondDeptGuard = useLatestGuard()
 
 // 获取部门下可供申请的职位
 // 返回 null 表示请求失败，避免把失败当成空列表处理
@@ -123,116 +123,112 @@ async function fetchDepts(roleId: number | null): Promise<DepartmentItem[] | nul
 // 切换部门后刷新对应职位，并清空已选职位
 async function onFirstDeptChange() {
     const deptId = formData.value.firstDept
-    const seq = ++firstRoleSeq
     // 部门选项不再受职位约束，作废在途部门查询并恢复全量可选
-    firstDeptSeq++
+    firstDeptGuard.invalidate()
     firstDeptsLoading.value = false
     firstDepts.value = null
     formData.value.firstRole = null
     if (!deptId) {
+        firstRoleGuard.invalidate()
         firstRoles.value = null
         firstRolesLoading.value = false
         return
     }
     firstRoles.value = []
-    firstRolesLoading.value = true
-    try {
-        const roles = await fetchRoles(deptId)
-        if (seq !== firstRoleSeq) return
-        // 请求失败时返回 null，回退全量职位避免卡死；成功返回 [] 则保持空列表
-        firstRoles.value = roles
-    } finally {
-        if (seq === firstRoleSeq) firstRolesLoading.value = false
-    }
+    await firstRoleGuard.run(
+        () => fetchRoles(deptId),
+        (roles) => {
+            // 请求失败时返回 null，回退全量职位避免卡死；成功返回 [] 则保持空列表
+            firstRoles.value = roles
+        },
+        { loading: firstRolesLoading }
+    )
 }
 async function onSecondDeptChange() {
     const deptId = formData.value.secondDept
-    const seq = ++secondRoleSeq
-    secondDeptSeq++
+    secondDeptGuard.invalidate()
     secondDeptsLoading.value = false
     secondDepts.value = null
     formData.value.secondRole = null
     if (!deptId) {
+        secondRoleGuard.invalidate()
         secondRoles.value = null
         secondRolesLoading.value = false
         return
     }
     secondRoles.value = []
-    secondRolesLoading.value = true
-    try {
-        const roles = await fetchRoles(deptId)
-        if (seq !== secondRoleSeq) return
-        secondRoles.value = roles
-    } finally {
-        if (seq === secondRoleSeq) secondRolesLoading.value = false
-    }
+    await secondRoleGuard.run(
+        () => fetchRoles(deptId),
+        (roles) => {
+            secondRoles.value = roles
+        },
+        { loading: secondRolesLoading }
+    )
 }
 
 // 切换职位后刷新可供申请的部门，过滤部门选项
 async function onFirstRoleChange() {
     const roleId = formData.value.firstRole
-    const seq = ++firstDeptSeq
     if (!roleId) {
+        firstDeptGuard.invalidate()
         firstDepts.value = null
         firstDeptsLoading.value = false
         return
     }
-    firstDeptsLoading.value = true
-    try {
-        const depts = await fetchDepts(roleId)
-        if (seq !== firstDeptSeq) return
-        // 请求失败时只解除职位对部门的过滤，保留用户已选的部门
-        if (depts === null) {
-            firstDepts.value = null
-            return
-        }
-        firstDepts.value = depts
-        // 当前部门已不可申请该职位时清空，职位选项随之恢复全量
-        if (formData.value.firstDept && !depts.some((d) => d.id === formData.value.firstDept)) {
-            formData.value.firstDept = null
-            firstRoleSeq++
-            firstRolesLoading.value = false
-            firstRoles.value = null
-        }
-    } finally {
-        if (seq === firstDeptSeq) firstDeptsLoading.value = false
-    }
+    await firstDeptGuard.run(
+        () => fetchDepts(roleId),
+        (depts) => {
+            // 请求失败时只解除职位对部门的过滤，保留用户已选的部门
+            if (depts === null) {
+                firstDepts.value = null
+                return
+            }
+            firstDepts.value = depts
+            // 当前部门已不可申请该职位时清空，职位选项随之恢复全量
+            if (formData.value.firstDept && !depts.some((d) => d.id === formData.value.firstDept)) {
+                formData.value.firstDept = null
+                firstRoleGuard.invalidate()
+                firstRolesLoading.value = false
+                firstRoles.value = null
+            }
+        },
+        { loading: firstDeptsLoading }
+    )
 }
 async function onSecondRoleChange() {
     const roleId = formData.value.secondRole
-    const seq = ++secondDeptSeq
     if (!roleId) {
+        secondDeptGuard.invalidate()
         secondDepts.value = null
         secondDeptsLoading.value = false
         return
     }
-    secondDeptsLoading.value = true
-    try {
-        const depts = await fetchDepts(roleId)
-        if (seq !== secondDeptSeq) return
-        if (depts === null) {
-            secondDepts.value = null
-            return
-        }
-        secondDepts.value = depts
-        if (formData.value.secondDept && !depts.some((d) => d.id === formData.value.secondDept)) {
-            formData.value.secondDept = null
-            secondRoleSeq++
-            secondRolesLoading.value = false
-            secondRoles.value = null
-        }
-    } finally {
-        if (seq === secondDeptSeq) secondDeptsLoading.value = false
-    }
+    await secondDeptGuard.run(
+        () => fetchDepts(roleId),
+        (depts) => {
+            if (depts === null) {
+                secondDepts.value = null
+                return
+            }
+            secondDepts.value = depts
+            if (formData.value.secondDept && !depts.some((d) => d.id === formData.value.secondDept)) {
+                formData.value.secondDept = null
+                secondRoleGuard.invalidate()
+                secondRolesLoading.value = false
+                secondRoles.value = null
+            }
+        },
+        { loading: secondDeptsLoading }
+    )
 }
 
 // 预填了志愿时，拉取对应的可选项
 async function loadPrefillOptions() {
     const { firstDept, secondDept, firstRole, secondRole } = formData.value
-    const r1Seq = ++firstRoleSeq
-    const r2Seq = ++secondRoleSeq
-    const d1Seq = ++firstDeptSeq
-    const d2Seq = ++secondDeptSeq
+    const r1 = firstRoleGuard.next()
+    const r2 = secondRoleGuard.next()
+    const d1 = firstDeptGuard.next()
+    const d2 = secondDeptGuard.next()
     const [firstRoleOpts, secondRoleOpts, firstDeptOpts, secondDeptOpts] = await Promise.all([
         fetchRoles(firstDept),
         fetchRoles(secondDept),
@@ -240,10 +236,10 @@ async function loadPrefillOptions() {
         fetchDepts(secondRole),
     ])
     // 期间用户已改动时丢弃过期结果，请求失败保留未过滤状态
-    if (r1Seq === firstRoleSeq && firstRoleOpts !== null) firstRoles.value = firstRoleOpts
-    if (r2Seq === secondRoleSeq && secondRoleOpts !== null) secondRoles.value = secondRoleOpts
-    if (d1Seq === firstDeptSeq && firstDeptOpts !== null) firstDepts.value = firstDeptOpts
-    if (d2Seq === secondDeptSeq && secondDeptOpts !== null) secondDepts.value = secondDeptOpts
+    if (r1.isLatest() && firstRoleOpts !== null) firstRoles.value = firstRoleOpts
+    if (r2.isLatest() && secondRoleOpts !== null) secondRoles.value = secondRoleOpts
+    if (d1.isLatest() && firstDeptOpts !== null) firstDepts.value = firstDeptOpts
+    if (d2.isLatest() && secondDeptOpts !== null) secondDepts.value = secondDeptOpts
 }
 
 // ================= 校验 =================
@@ -347,13 +343,6 @@ onMounted(async () => {
     } finally {
         optionsLoading.value = false
     }
-})
-
-onBeforeUnmount(() => {
-    firstRoleSeq++
-    secondRoleSeq++
-    firstDeptSeq++
-    secondDeptSeq++
 })
 </script>
 

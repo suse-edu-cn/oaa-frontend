@@ -8,12 +8,14 @@ import { getOAuthClientPublic } from '@/api/oauth'
 import { useAuthStore } from '@/stores/auth'
 import { toApiFailure } from '@/utils/apiError'
 import { initAuthStore } from '@/utils/initAuthStore'
+import { useLatestGuard } from '@/utils/latestGuard'
 import setToast from '@/utils/setToast'
 import type { OAuthClientPublic, OAuthClientScope } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const loadGuard = useLatestGuard()
 
 // 同一参数重复出现时按空格拼接
 function readQueryString(value: unknown): string {
@@ -55,8 +57,6 @@ function goBack() {
     }
     void router.replace(authStore.hasSession ? '/user' : '/')
 }
-// 请求序号，避免重试或切换参数时的旧响应覆盖新结果
-let loadRequests = 0
 let unmounted = false
 
 const clientName = computed(() => client.value?.client_name || clientId.value)
@@ -96,29 +96,28 @@ function approve() {
 }
 
 async function loadClient() {
-    const seq = ++loadRequests
     approving.value = false
     errorMessage.value = ''
     client.value = null
 
     if (!clientId.value) {
+        loadGuard.invalidate()
         loading.value = false
         errorMessage.value = '授权请求缺少应用 id，无法识别第三方应用'
         return
     }
 
-    loading.value = true
-    try {
-        const resp = await getOAuthClientPublic(clientId.value)
-        if (seq !== loadRequests) return
-        if (resp?.code == 200 && resp.data) {
-            client.value = resp.data
-        } else {
-            errorMessage.value = toApiFailure(resp).message
-        }
-    } finally {
-        if (seq === loadRequests) loading.value = false
-    }
+    await loadGuard.run(
+        () => getOAuthClientPublic(clientId.value),
+        (resp) => {
+            if (resp?.code == 200 && resp.data) {
+                client.value = resp.data
+            } else {
+                errorMessage.value = toApiFailure(resp).message
+            }
+        },
+        { loading }
+    )
 }
 
 // 页内切换 client_id 时重新拉取应用资料，防止展示与应用授权目标错位
@@ -156,7 +155,6 @@ onMounted(ensureAuthAndLoad)
 
 onBeforeUnmount(() => {
     unmounted = true
-    loadRequests++
 })
 </script>
 

@@ -2,6 +2,7 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 
+import { useLatestGuard } from '@/utils/latestGuard'
 import { uploadImage } from '@/utils/uploader'
 
 import type ImageCropperComponent from '@/components/ImageCropper.vue'
@@ -52,7 +53,7 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const cropperRef = ref<InstanceType<typeof ImageCropperComponent> | null>(null)
 const pendingOpenCropper = ref(false)
 const uploading = ref(false)
-let uploadSeq = 0
+const uploadGuard = useLatestGuard()
 
 // 上传加载状态
 const showSpinner = computed(() => uploading.value && !props.cropper)
@@ -92,15 +93,16 @@ async function onFileChange(event: Event) {
         return
     }
 
-    const seq = ++uploadSeq
-    uploading.value = true
     try {
-        const uploaded = await uploadImage(file, props.scene)
-        // 只采用最后一次上传的结果
-        if (seq !== uploadSeq || !uploaded) return
-        applyUploaded(uploaded)
+        await uploadGuard.run(
+            () => uploadImage(file, props.scene),
+            (uploaded) => {
+                // 只采用最后一次上传的结果
+                if (uploaded) applyUploaded(uploaded)
+            },
+            { loading: uploading }
+        )
     } finally {
-        if (seq === uploadSeq) uploading.value = false
         target.value = ''
     }
 }
@@ -109,18 +111,16 @@ async function onFileChange(event: Event) {
 async function onCropped(blob: Blob) {
     if (uploading.value) return
 
-    const seq = ++uploadSeq
-    uploading.value = true
-    try {
-        const file = new File([blob], 'image.webp', { type: 'image/webp' })
-        const uploaded = await uploadImage(file, props.scene)
-        if (seq !== uploadSeq || !uploaded) return
-
-        applyUploaded(uploaded)
-        cropperRef.value?.close()
-    } finally {
-        if (seq === uploadSeq) uploading.value = false
-    }
+    const file = new File([blob], 'image.webp', { type: 'image/webp' })
+    await uploadGuard.run(
+        () => uploadImage(file, props.scene),
+        (uploaded) => {
+            if (!uploaded) return
+            applyUploaded(uploaded)
+            cropperRef.value?.close()
+        },
+        { loading: uploading }
+    )
 }
 </script>
 

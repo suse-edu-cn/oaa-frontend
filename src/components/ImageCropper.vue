@@ -6,6 +6,7 @@ import { Button, Dialog } from 'primevue'
 import Cropper from 'cropperjs'
 import 'cropperjs/dist/cropper.css'
 
+import { useLatestGuard } from '@/utils/latestGuard'
 import setToast from '@/utils/setToast'
 
 const props = withDefaults(
@@ -40,7 +41,7 @@ const encoding = ref(false)
 const busy = computed(() => props.uploading || encoding.value)
 let cropper: Cropper | null = null
 let cropFile: File | null = null
-let cropSeq = 0
+const cropGuard = useLatestGuard()
 
 function open() {
     fileInput.value?.click()
@@ -59,7 +60,7 @@ function onFileChange(event: Event) {
     if (!file) return
 
     // 再次选图时作废前一次编码并释放上一张临时图片
-    cropSeq++
+    cropGuard.invalidate()
     encoding.value = false
     if (cropSrc.value) URL.revokeObjectURL(cropSrc.value)
     cropFile = file
@@ -99,26 +100,25 @@ async function onCropConfirm() {
         return
     }
 
-    const seq = ++cropSeq
-    encoding.value = true
-    try {
-        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9))
-        // 避免误上传已取消的图片
-        if (seq !== cropSeq || !cropVisible.value) return
-        if (!blob) {
-            setToast('error', '图片上传失败', '裁剪生成图片失败，请重试')
-            return
-        }
+    await cropGuard.run(
+        () => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9)),
+        (blob) => {
+            // 避免误上传已取消的图片
+            if (!cropVisible.value) return
+            if (!blob) {
+                setToast('error', '图片上传失败', '裁剪生成图片失败，请重试')
+                return
+            }
 
-        emit('cropped', blob)
-    } finally {
-        if (seq === cropSeq) encoding.value = false
-    }
+            emit('cropped', blob)
+        },
+        { loading: encoding }
+    )
 }
 
 // 释放 cropper 与临时图片
 function releaseResources() {
-    cropSeq++
+    cropGuard.invalidate()
     encoding.value = false
     cropper?.destroy()
     cropper = null
