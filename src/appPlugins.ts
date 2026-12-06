@@ -3,6 +3,8 @@ import { Tooltip } from 'primevue'
 import Aura from '@primeuix/themes/aura'
 import ToastService from 'primevue/toastservice'
 
+import { primevueZhCN } from '@/utils/primevueLocale'
+
 import type { App } from 'vue'
 
 /**
@@ -11,6 +13,7 @@ import type { App } from 'vue'
  */
 export function registerAppPlugins(app: App): void {
     app.use(PrimeVue, {
+        locale: primevueZhCN,
         theme: {
             preset: Aura,
             options: {
